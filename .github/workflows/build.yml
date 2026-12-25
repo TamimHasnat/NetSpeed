@@ -1,0 +1,61 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: dotnet build windows/NetSpeed.csproj -c Release -o out
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path out/NetSpeed.exe* -DestinationPath dist/NetSpeed-Windows.zip -ErrorAction Stop
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-overview.png", '0' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-cleaner.png", '2' -Wait
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          chmod +x mac/Scripts/build.sh
+          sh mac/Scripts/build.sh
+          mkdir dist
+          ditto -c -k --keepParent mac/build/NetSpeed.app dist/NetSpeed-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --title "NetSpeed 1.0.0" --notes "Internet speed, system monitor and safe cleaner for macOS and Windows."
+          gh release upload v1.0.0 dist/* --clobber
+      - name: Keep the Windows screenshots in the repository
+        run: |
+          cp dist/windows-*.png docs/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || { git commit -m "Update Windows screenshots" && git push; }
