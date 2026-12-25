@@ -31,7 +31,9 @@ namespace NetSpeed
         public MainWindow()
         {
             InitializeComponent();
-            ApplyTheme();
+            Theme.Apply();
+            SourceInitialized += (sender, args) => Theme.TitleBar(this);
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += (sender, args) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply()));
             BuildSettings();
             timer.Tick += async (s, e) => await Tick();
         }
@@ -166,9 +168,7 @@ namespace NetSpeed
 
         private void OnErase(object sender, RoutedEventArgs e)
         {
-            var answer = MessageBox.Show(this, "Delete all screen time history? This can't be undone.", "NetSpeed",
-                                         MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-            if (answer != MessageBoxResult.OK) return;
+            if (!Theme.Ask(this, "Delete all screen time history? This can't be undone.", "Delete")) return;
             screen.Erase();
             ShowScreenTime();
         }
@@ -253,10 +253,8 @@ namespace NetSpeed
         {
             var process = Selected();
             if (process == null) return;
-            var answer = MessageBox.Show(this, "End " + process.ProcessName + "? Unsaved changes will be lost.", "NetSpeed",
-                                         MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-            if (answer != MessageBoxResult.OK) return;
-            try { process.Kill(); } catch (Exception) { MessageBox.Show(this, "Windows didn't allow ending that app.", "NetSpeed"); }
+            if (!Theme.Ask(this, "End " + process.ProcessName + "? Unsaved changes will be lost.", "End task")) return;
+            try { process.Kill(); } catch (Exception) { Theme.Ask(this, "Windows didn't allow ending that app.", "OK", false); }
         }
 
         private async void OnScan(object sender, RoutedEventArgs e)
@@ -279,9 +277,7 @@ namespace NetSpeed
         private async void OnClean(object sender, RoutedEventArgs e)
         {
             long total = categories.Where(c => c.Selected).Sum(c => c.Bytes);
-            var answer = MessageBox.Show(this, "Move " + Format.Size(total) + " of temporary files to the Recycle Bin?", "NetSpeed",
-                                         MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
-            if (answer != MessageBoxResult.OK) return;
+            if (!Theme.Ask(this, "Move " + Format.Size(total) + " of temporary files to the Recycle Bin?", "Move to Recycle Bin")) return;
             CleanButton.IsEnabled = false;
             var chosen = categories;
             var done = await Task.Run(() => Cleaner.Clean(chosen));
@@ -309,7 +305,7 @@ namespace NetSpeed
             var start = new CheckBox { Content = "Start with Windows", IsChecked = Settings.StartWithWindows };
             start.Click += (s, e) => Settings.StartWithWindows = start.IsChecked == true;
             general.Children.Add(start);
-            Option(general, "Dark appearance", "dark", true, ApplyTheme);
+            Choice(general, "Appearance", "appearance", 0, new[] { 0, 1, 2 }, v => v == 0 ? "Match Windows" : v == 1 ? "Light" : "Dark", () => Theme.Apply());
             Choice(general, "Update every", "interval", 2, new[] { 1, 2, 3, 5, 10 }, v => v + " s", Restart);
 
             var privacy = Section(SettingsLeft, "Cleaner and privacy");
@@ -345,27 +341,15 @@ namespace NetSpeed
 
         private void Choice(Panel parent, string text, string key, int fallback, int[] values, Func<int, string> label, Action changed)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            row.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
-            var combo = new ComboBox { MinWidth = 90, Cursor = System.Windows.Input.Cursors.Hand };
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var combo = new ComboBox { Width = 140 };
             foreach (var value in values) combo.Items.Add(label(value));
             combo.SelectedIndex = Math.Max(0, Array.IndexOf(values, Settings.Get(key, fallback)));
             combo.SelectionChanged += (s, e) => { Settings.Set(key, values[combo.SelectedIndex]); changed?.Invoke(); };
+            DockPanel.SetDock(combo, Dock.Right);
             row.Children.Add(combo);
+            row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
             parent.Children.Add(row);
-        }
-
-        private void ApplyTheme()
-        {
-            bool dark = Settings.Get("dark", true);
-            void Brush(string name, string hex) => Application.Current.Resources[name] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            Brush("Back", dark ? "#1E1F22" : "#FFFFFF");
-            Brush("Surface", dark ? "#26272B" : "#F5F5F7");
-            Brush("Line", dark ? "#36383D" : "#E2E2E6");
-            Brush("Control", dark ? "#383A40" : "#E6E7EB");
-            Brush("Text", dark ? "#F2F2F3" : "#1C1C1E");
-            Brush("Dim", dark ? "#A0A3AA" : "#63666E");
-            Brush("Accent", "#2F81E8");
         }
 
         /// <summary>Fills the window with sample values for screenshots.</summary>
@@ -403,6 +387,9 @@ namespace NetSpeed
                 new CleanCategory { Title = "Windows temporary files", Detail = "Only those your account may remove.", Bytes = 420000000 },
                 new CleanCategory { Title = "Crash dumps", Detail = "Reports left behind by crashed apps.", Bytes = 58000000 },
             };
+            int[] counts = { 1284, 312, 96 };
+            for (int i = 0; i < categories.Count; i++)
+                for (int n = 0; n < counts[i]; n++) categories[i].Files.Add("");
             ShowCategories("Sample scan result.");
             CleanButton.Visibility = Visibility.Visible;
         }

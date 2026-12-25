@@ -4,77 +4,9 @@
         Title="NetSpeed" Width="1040" Height="680" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12"
         Background="{DynamicResource Back}" Foreground="{DynamicResource Text}">
-  <Window.Resources>
-    <Style TargetType="TextBlock" x:Key="Muted"><Setter Property="Foreground" Value="{DynamicResource Dim}"/></Style>
-    <Style TargetType="TextBlock" x:Key="Big"><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style TargetType="TextBlock" x:Key="Heading"><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
-    <Style TargetType="Border" x:Key="Panel">
-      <Setter Property="Background" Value="{DynamicResource Surface}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Padding" Value="12"/>
-      <Setter Property="Margin" Value="0,0,0,12"/>
-    </Style>
-    <Style TargetType="Button">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-      <Setter Property="Background" Value="{DynamicResource Control}"/>
-      <Setter Property="Padding" Value="12,4"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Opacity" Value="0.85"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Opacity" Value="0.65"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="face" Property="BorderThickness" Value="1"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="face" Property="Opacity" Value="0.45"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{DynamicResource Accent}"/>
-      <Setter Property="Foreground" Value="White"/>
-    </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Margin" Value="0,3"/>
-    </Style>
-    <Style TargetType="ProgressBar">
-      <Setter Property="Height" Value="6"/>
-      <Setter Property="Background" Value="{DynamicResource Control}"/>
-      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Margin" Value="0,8,0,0"/>
-    </Style>
-    <Style TargetType="TabItem">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TabItem">
-            <Border x:Name="face" CornerRadius="7" Padding="12,8" Margin="0,0,14,3" Width="150" Background="Transparent">
-              <TextBlock x:Name="label" Text="{TemplateBinding Header}" Foreground="{DynamicResource Dim}" FontWeight="SemiBold"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="face" Property="Background" Value="{DynamicResource Control}"/>
-                <Setter TargetName="label" Property="Foreground" Value="{DynamicResource Text}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-  </Window.Resources>
 
-  <TabControl x:Name="Tabs" Foreground="{DynamicResource Text}" TabStripPlacement="Left" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0" Padding="0">
-    <TabItem Header="Overview">
+  <TabControl x:Name="Tabs" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0">
+    <TabItem Header="Overview" Tag="&#xE80F;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <Border Style="{StaticResource Panel}">
@@ -137,7 +69,7 @@
               <TextBlock Text="Apps" Style="{StaticResource Heading}"/>
               <Border Style="{StaticResource Panel}">
                 <StackPanel>
-                  <ListBox x:Name="AppList" Height="230" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" HorizontalContentAlignment="Stretch">
+                  <ListBox x:Name="AppList" Height="230" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,3">
@@ -160,7 +92,7 @@
       </ScrollViewer>
     </TabItem>
 
-    <TabItem Header="Screen time">
+    <TabItem Header="Screen time" Tag="&#xE823;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <Border Style="{StaticResource Panel}">
@@ -188,7 +120,7 @@
       </ScrollViewer>
     </TabItem>
 
-    <TabItem Header="GPU">
+    <TabItem Header="GPU" Tag="&#xE950;">
       <StackPanel>
         <TextBlock x:Name="GpuName" Style="{StaticResource Heading}"/>
         <Border Style="{StaticResource Panel}">
@@ -213,7 +145,7 @@
       </StackPanel>
     </TabItem>
 
-    <TabItem Header="Cleaner">
+    <TabItem Header="Cleaner" Tag="&#xE74D;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <DockPanel Margin="0,0,0,8">
@@ -253,7 +185,7 @@
       </ScrollViewer>
     </TabItem>
 
-    <TabItem Header="Settings">
+    <TabItem Header="Settings" Tag="&#xE713;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

@@ -15,7 +15,7 @@ namespace NetSpeed
     /// <summary>A small always-on-top strip: Windows has no room for text in the tray, so this is the "menu bar".</summary>
     internal sealed class Widget : Window
     {
-        private readonly TextBlock label = new TextBlock { Foreground = Brushes.White, FontSize = 12, Text = "NetSpeed" };
+        private readonly TextBlock label = new TextBlock { FontSize = 12, Text = "NetSpeed" };
         public event Action Open;
 
         public Widget()
@@ -23,11 +23,11 @@ namespace NetSpeed
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight;
             Cursor = Cursors.Hand;
-            Content = new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x1E, 0x1F, 0x22)),
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 4), Child = label
-            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+            var face = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4, 10, 4), BorderThickness = new Thickness(1), Child = label };
+            face.SetResourceReference(Border.BackgroundProperty, "Surface");
+            face.SetResourceReference(Border.BorderBrushProperty, "Line");
+            Content = face;
             Left = Settings.Get("widgetX", (int)SystemParameters.WorkArea.Right - 210);
             Top = Settings.Get("widgetY", (int)SystemParameters.WorkArea.Bottom - 34);
             MouseLeftButtonDown += (s, e) =>
@@ -44,15 +44,19 @@ namespace NetSpeed
 
     internal static class Program
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+
         [STAThread]
         private static void Main(string[] args)
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("/NetSpeed;component/Theme.xaml", UriKind.Relative)));
+            Theme.Apply();
 
-            // Developer option: NetSpeed.exe --snapshot out.png [tab]  draws the window with sample values.
+            // Developer option: NetSpeed.exe --snapshot out.png [tab] [light|dark]  draws the window with sample values.
             if (args.Length >= 2 && args[0] == "--snapshot")
             {
-                Snapshot(args[1], args.Length > 2 ? int.Parse(args[2]) : 0);
+                Snapshot(args[1], args.Length > 2 ? int.Parse(args[2]) : 0, args.Length > 3 && args[3] == "light");
                 app.Shutdown();
                 return;
             }
@@ -71,22 +75,34 @@ namespace NetSpeed
                     ("Open NetSpeed", () => Page(0)), ("Screen time", () => Page(1)), ("GPU", () => Page(2)),
                     ("Cleaner", () => Page(3)), ("Settings", () => Page(4)), ("Quit NetSpeed", Quit),
                 };
-                var menu = new Forms.ContextMenuStrip();
-                var widgetMenu = new ContextMenu();
-                foreach (var entry in entries)
+                ContextMenu BuildMenu()
                 {
-                    menu.Items.Add(entry.title, null, (s, e) => entry.run());
-                    var item = new MenuItem { Header = entry.title };
-                    item.Click += (s, e) => entry.run();
-                    widgetMenu.Items.Add(item);
+                    var menu = new ContextMenu();
+                    foreach (var entry in entries)
+                    {
+                        var item = new MenuItem { Header = entry.title };
+                        item.Click += (s, e) => entry.run();
+                        menu.Items.Add(item);
+                    }
+                    return menu;
                 }
+                var trayMenu = BuildMenu();
+                var widgetMenu = BuildMenu();
                 window.SetWidgetMenu(widgetMenu);
                 var tray = new Forms.NotifyIcon
                 {
                     Icon = Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),
-                    ContextMenuStrip = menu, Visible = true, Text = "NetSpeed"
+                    Visible = true, Text = "NetSpeed"
                 };
-                tray.DoubleClick += (s, e) => Open();
+                tray.MouseUp += (s, e) =>
+                {
+                    if (e.Button == Forms.MouseButtons.Left) { Open(); return; }
+                    if (e.Button != Forms.MouseButtons.Right) return;
+                    trayMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                    trayMenu.IsOpen = true;
+                    // Bring the menu to the front, so it closes when you click elsewhere.
+                    if (PresentationSource.FromVisual(trayMenu) is System.Windows.Interop.HwndSource source) SetForegroundWindow(source.Handle);
+                };
                 var tooltip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
                 tooltip.Tick += (s, e) => tray.Text = window.Tooltip.Length > 63 ? window.Tooltip.Substring(0, 63) : window.Tooltip;
                 tooltip.Start();
@@ -98,9 +114,10 @@ namespace NetSpeed
             }
         }
 
-        private static void Snapshot(string path, int tab)
+        private static void Snapshot(string path, int tab, bool light)
         {
             var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
+            Theme.Apply(!light);
             window.Sample(tab);
             window.Show();
             window.UpdateLayout();
