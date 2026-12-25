@@ -6,10 +6,10 @@ enum Setting {
     static let barDownload = "barDownload", barUpload = "barUpload", barCPU = "barCPU", barMemory = "barMemory"
     static let barGPU = "barGPU", barDisk = "barDisk", barCountry = "barCountry"
     static let showNetwork = "showNetwork", showSpeedTest = "showSpeedTest", showMemory = "showMemory", showApps = "showApps"
-    static let cleanerAge = "cleanerAge"
+    static let cleanerAge = "cleanerAge", screenTime = "screenTime"
 
     static func register() {
-        UserDefaults.standard.register(defaults: [interval: 3, bits: false, publicIP: true, appearance: 0, cleanerAge: 3,
+        UserDefaults.standard.register(defaults: [screenTime: true, interval: 3, bits: false, publicIP: true, appearance: 0, cleanerAge: 3,
                                                    barDownload: true, barUpload: true, barCPU: false, barMemory: false,
                                                    barGPU: false, barDisk: false, barCountry: false,
                                                    showNetwork: true, showSpeedTest: true, showMemory: true, showApps: true])
@@ -59,6 +59,11 @@ final class Model: ObservableObject {
     @Published var categories: [CleanCategory] = []
     @Published var scanning = false
     @Published var cleanMessage: String?
+    @Published var page = 0
+    let screen: ScreenTime
+    private var readingApps = false
+
+    init(screen: ScreenTime = ScreenTime()) { self.screen = screen }
 
     /// Heavier readings only run while the panel or window is on screen.
     var isVisible: () -> Bool = { false }
@@ -83,6 +88,9 @@ final class Model: ObservableObject {
         let systemNow = 100 * (load.system - lastCPU.system) / span
         lastCPU = load; lastTraffic = traffic; lastDate = now
 
+        if UserDefaults.standard.bool(forKey: Setting.screenTime) {
+            screen.record(longestGap: Double(max(1, UserDefaults.standard.integer(forKey: Setting.interval))) * 2 + 5)
+        }
         cpu = cpuNow; systemCPU = systemNow
         download = received / seconds; upload = sent / seconds
         totalDownload += received; totalUpload += sent
@@ -98,14 +106,27 @@ final class Model: ObservableObject {
 
     func refresh() {
         memory = readMemory()
-        disk = readDisk()
-        apps = readApps()
+        readSlowThings()
         gpu = readGPU()
         displays = readDisplays()
         let current = readLocalNetwork()
         let changed = current != network
         network = current
         if changed || Date().timeIntervalSince(lookupDate) > 600 { lookUpPublicAddress() }
+    }
+
+    /// The app list and free space take a moment to read, so that happens off the main thread.
+    private func readSlowThings() {
+        guard !readingApps else { return }
+        readingApps = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let apps = readApps(), disk = readDisk()
+            DispatchQueue.main.async {
+                self?.apps = apps
+                self?.disk = disk
+                self?.readingApps = false
+            }
+        }
     }
 
     /// Asks Cloudflare which public IP and country this connection comes from. Can be switched off in Settings.
@@ -195,7 +216,7 @@ final class Model: ObservableObject {
         scanning = true
         cleanMessage = nil
         let rules = CleanerRules.current(minimumAgeDays: UserDefaults.standard.integer(forKey: Setting.cleanerAge))
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = rules.scan()
             DispatchQueue.main.async {
                 self?.categories = found
@@ -210,7 +231,7 @@ final class Model: ObservableObject {
         scanning = true
         let chosen = Set(categories.filter(\.selected).map(\.id))
         let rules = CleanerRules.current(minimumAgeDays: UserDefaults.standard.integer(forKey: Setting.cleanerAge))
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var fresh = rules.scan()
             for index in fresh.indices { fresh[index].selected = chosen.contains(fresh[index].id) }
             let done = CleanerRules.clean(fresh)

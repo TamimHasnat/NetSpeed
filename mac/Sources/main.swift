@@ -4,13 +4,27 @@ import SwiftUI
 Setting.register()
 let app = NSApplication.shared
 
-// Developer option: `NetSpeed --snapshot out.png [light|dark] [tab]` draws the dashboard with sample
+// Developer option: `NetSpeed --snapshot out.png [light|dark] [page]` draws the dashboard with sample
 // apps and addresses, for screenshots that don't reveal anything about your own Mac.
 if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
     MainActor.assumeIsolated {
         let light = CommandLine.arguments.count > 3 && CommandLine.arguments[3] == "light"
         let tab = CommandLine.arguments.count > 4 ? Int(CommandLine.arguments[4]) ?? 0 : 0
-        let model = Model()
+        let model = Model(screen: ScreenTime(file: nil))
+        for (index, entry) in [("com.apple.Safari", "Safari", 9800.0), ("com.apple.Terminal", "Terminal", 4300.0), ("com.apple.mail", "Mail", 2100.0),
+                                      ("com.apple.Notes", "Notes", 1500.0), ("com.apple.Music", "Music", 900.0)].enumerated() {
+            var left = entry.2, hour = 9 + index
+            while left > 0 {
+                let part = min(1700, left)
+                model.screen.add(seconds: part, app: entry.0, name: entry.1, at: Calendar.current.date(bySettingHour: hour % 24, minute: 0, second: 0, of: Date())!)
+                left -= part; hour += 1
+            }
+            model.screen.endStretch()
+        }
+        for back in 1..<7 {
+            model.screen.add(seconds: [21_000, 17_500, 25_200, 9_000, 6_300, 19_800][back - 1], app: "com.apple.Safari", name: "Safari",
+                             at: Calendar.current.date(byAdding: .day, value: -back, to: Date())!)
+        }
         for _ in 0..<59 { Thread.sleep(forTimeInterval: 0.05); model.tick() }
         Thread.sleep(forTimeInterval: 1); model.tick()
         model.memory = readMemory(); model.disk = readDisk(); model.gpu = readGPU()
@@ -32,8 +46,9 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
                             CleanCategory(id: "logs", title: "Old logs", detail: "Diagnostic logs more than a week old.", root: URL(fileURLWithPath: "/"),
                                           files: Array(repeating: URL(fileURLWithPath: "/"), count: 96), bytes: 58_000_000)]
 
+        model.page = tab
         app.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
-        let host = NSHostingView(rootView: Dashboard(model: model, startTab: tab).background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSHostingView(rootView: Dashboard(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: host.fittingSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host

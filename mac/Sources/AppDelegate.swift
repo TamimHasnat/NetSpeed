@@ -6,7 +6,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private var window: NSWindow?
-    private var settingsWindow: NSWindow?
     private var timer: Timer?
     private var shown = ""
 
@@ -21,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         }
         applySettings()
     }
+
+    func applicationWillTerminate(_ notification: Notification) { model.screen.save() }
 
     // Opening the app from Finder or Spotlight shows the window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -50,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func dashboard(inWindow: Bool) -> Dashboard {
         Dashboard(model: model, inWindow: inWindow,
                   openWindow: { [weak self] in self?.showWindow() },
-                  openSettings: { [weak self] in self?.showSettings() })
+                  apply: { [weak self] in self?.applySettings() })
     }
 
     /// The panel's views exist only while it is open, so it costs nothing when closed.
@@ -86,14 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         model.refresh()
     }
 
-    func showSettings() {
-        popover.performClose(nil)
-        if settingsWindow == nil {
-            settingsWindow = makeWindow("NetSpeed Settings", SettingsView(model: model) { [weak self] in self?.applySettings() })
-        }
-        present(settingsWindow)
-    }
-
     private func present(_ window: NSWindow?) {
         NSApp.setActivationPolicy(.regular)   // Dock icon while a window is open
         NSApp.activate()
@@ -104,8 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow else { return }
         if closing === window { window = nil }
-        if closing === settingsWindow { settingsWindow = nil }
-        if window == nil && settingsWindow == nil { NSApp.setActivationPolicy(.accessory) }
+        if window == nil { NSApp.setActivationPolicy(.accessory) }
     }
 
     // MARK: Menu bar

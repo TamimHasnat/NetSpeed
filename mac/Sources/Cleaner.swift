@@ -43,33 +43,45 @@ struct CleanerRules {
         return busyNames.contains { name == $0 || name.hasPrefix($0 + ".") || $0.hasPrefix(name + " ") }
     }
 
+    /// The three folders are walked at the same time.
     func scan() -> [CleanCategory] {
         var result = [
             CleanCategory(id: "caches", title: "App caches", detail: "Rebuilt by apps when needed. Running apps are skipped.", root: caches),
             CleanCategory(id: "temporary", title: "Temporary files", detail: "Leftovers in your temporary folder.", root: temporary),
             CleanCategory(id: "logs", title: "Old logs", detail: "Diagnostic logs more than a week old.", root: logs),
         ]
-        for index in result.indices {
-            let age = result[index].id == "logs" ? max(7, minimumAgeDays) : minimumAgeDays
-            collect(into: &result[index], cutoff: Date().addingTimeInterval(-Double(age) * 86_400))
+        let now = Int(Date().timeIntervalSince1970)
+        result.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let slots = buffer
+            DispatchQueue.concurrentPerform(iterations: slots.count) { index in
+                let age = slots[index].id == "logs" ? max(7, minimumAgeDays) : minimumAgeDays
+                collect(into: &slots[index], cutoff: now - age * 86_400)
+            }
         }
         return result
     }
 
-    private func collect(into category: inout CleanCategory, cutoff: Date) {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .totalFileAllocatedSizeKey]
-        let root = category.root.resolvingSymlinksInPath()
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return }
-        let depth = root.pathComponents.count
-        for case let file as URL in walker {
-            let parts = file.resolvingSymlinksInPath().pathComponents
-            if parts.count == depth + 1, isProtected(topFolder: parts[depth]) { walker.skipDescendants(); continue }
-            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
-                  let modified = values.contentModificationDate, modified < cutoff,
-                  (values.creationDate ?? modified) < cutoff,
-                  !openFiles.contains(file.resolvingSymlinksInPath().path) else { continue }
-            category.files.append(file)
-            category.bytes += Int64(values.totalFileAllocatedSize ?? 0)
+    /// `fts` reads names and file details in one pass, far faster than asking about each file separately.
+    private func collect(into category: inout CleanCategory, cutoff: Int) {
+        let root = realPath(category.root.path)
+        var paths: [UnsafeMutablePointer<CChar>?] = [strdup(root), nil]
+        defer { free(paths[0]) }
+        guard let tree = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return }   // never follows links
+        defer { fts_close(tree) }
+        while let entry = fts_read(tree) {
+            let info = Int32(entry.pointee.fts_info)
+            if info == FTS_D && entry.pointee.fts_level == 1 {
+                let name = String(cString: entry.pointee.fts_path).split(separator: "/").last.map(String.init) ?? ""
+                if isProtected(topFolder: name) { fts_set(tree, entry, FTS_SKIP) }
+                continue
+            }
+            guard info == FTS_F, let status = entry.pointee.fts_statp?.pointee,
+                  status.st_mtimespec.tv_sec < cutoff, status.st_birthtimespec.tv_sec < cutoff else { continue }
+            if entry.pointee.fts_level == 1 && category.id == "caches" && isProtected(topFolder: String(cString: entry.pointee.fts_path).split(separator: "/").last.map(String.init) ?? "") { continue }
+            let path = String(cString: entry.pointee.fts_path)
+            if openFiles.contains(path) { continue }
+            category.files.append(URL(fileURLWithPath: path, isDirectory: false))
+            category.bytes += Int64(status.st_blocks) * 512
         }
     }
 
@@ -82,9 +94,9 @@ struct CleanerRules {
         var moved = 0
         var bytes: Int64 = 0
         for category in categories where category.selected {
-            let base = category.root.resolvingSymlinksInPath().pathComponents.count
+            let base = realPath(category.root.path).count + 1
             for file in category.files {
-                let relative = file.resolvingSymlinksInPath().pathComponents.dropFirst(base).joined(separator: "/")
+                let relative = String(file.path.dropFirst(base))
                 let target = staging.appendingPathComponent(category.title).appendingPathComponent(relative)
                 let size = (try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0
                 do {
@@ -102,16 +114,31 @@ struct CleanerRules {
     }
 }
 
-/// Every file path currently open by one of your processes.
+private func realPath(_ path: String) -> String {
+    guard let resolved = realpath(path, nil) else { return path }
+    defer { free(resolved) }
+    return String(cString: resolved)
+}
+
+/// Every file path currently open by one of your processes, asked straight from the system
+/// (the same information `lsof` prints, in milliseconds instead of many seconds).
 func openFilesOfThisUser() -> Set<String> {
-    let task = Process(), pipe = Pipe()
-    task.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-    task.arguments = ["-u", "\(getuid())", "-Fn"]
-    task.standardOutput = pipe
-    task.standardError = FileHandle.nullDevice
-    guard (try? task.run()) != nil else { return [] }
-    let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    return Set(output.split(separator: "\n").filter { $0.hasPrefix("n/") }.map {
-        URL(fileURLWithPath: String($0.dropFirst())).resolvingSymlinksInPath().path
-    })
+    var result = Set<String>()
+    var processes = [pid_t](repeating: 0, count: 8192)
+    let used = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &processes, Int32(processes.count * MemoryLayout<pid_t>.size))
+    for pid in processes.prefix(max(0, Int(used)) / MemoryLayout<pid_t>.size) where pid > 0 {
+        let needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard needed > 0 else { continue }
+        var descriptors = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed) / MemoryLayout<proc_fdinfo>.stride + 8)
+        let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &descriptors, Int32(descriptors.count * MemoryLayout<proc_fdinfo>.stride))
+        for descriptor in descriptors.prefix(max(0, Int(filled)) / MemoryLayout<proc_fdinfo>.stride)
+        where descriptor.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+            var info = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(pid, descriptor.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { continue }
+            let path = withUnsafeBytes(of: &info.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            if !path.isEmpty { result.insert(path) }
+        }
+    }
+    return result
 }

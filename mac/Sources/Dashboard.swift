@@ -1,53 +1,69 @@
 import SwiftUI
 
-/// The single page shown both in the menu bar panel and in the app window.
+/// The dashboard, shown both under the menu bar icon and in the app window: a sidebar and one wide page.
 struct Dashboard: View {
     @ObservedObject var model: Model
     var inWindow = false
     var openWindow: () -> Void = {}
-    var openSettings: () -> Void = {}
+    var apply: () -> Void = {}
 
-    @AppStorage(Setting.bits) private var bits = false
-    @AppStorage(Setting.publicIP) private var showPublicIP = true
-    @AppStorage(Setting.showNetwork) private var showNetwork = true
-    @AppStorage(Setting.showSpeedTest) private var showSpeedTest = true
-    @AppStorage(Setting.showMemory) private var showMemory = true
-    @AppStorage(Setting.showApps) private var showApps = true
-    @AppStorage(Setting.cleanerAge) private var cleanerAge = 3
-    @StateObject private var tab: Box<Int>
-    @StateObject private var sortByCPU = Box(false)
-    @StateObject private var search = Box("")
-    @StateObject private var confirming = Box<pid_t?>(nil)
+    @AppStorage(Setting.bits) var bits = false
+    @AppStorage(Setting.publicIP) var showPublicIP = true
+    @AppStorage(Setting.showNetwork) var showNetwork = true
+    @AppStorage(Setting.showSpeedTest) var showSpeedTest = true
+    @AppStorage(Setting.showMemory) var showMemory = true
+    @AppStorage(Setting.showApps) var showApps = true
+    @AppStorage(Setting.cleanerAge) var cleanerAge = 3
+    @StateObject var sortByCPU = Box(false)
+    @StateObject var search = Box("")
+    @StateObject var confirming = Box<pid_t?>(nil)
 
-    init(model: Model, inWindow: Bool = false, startTab: Int = 0,
-         openWindow: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {}) {
-        self.model = model
-        self.inWindow = inWindow
-        self.openWindow = openWindow
-        self.openSettings = openSettings
-        _tab = StateObject(wrappedValue: Box(startTab))
-    }
+    private let pages = [("Overview", "square.grid.2x2"), ("Screen time", "hourglass"), ("GPU", "cpu"),
+                         ("Cleaner", "sparkles"), ("Settings", "gearshape")]
 
     var body: some View {
-        VStack(spacing: 14) {
-            Picker("View", selection: $tab.value) {
-                Text("Overview").tag(0)
-                Text("GPU").tag(1)
-                Text("Cleaner").tag(2)
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle().fill(Color.hairline).frame(width: 1)
+            ScrollView {
+                Group {
+                    switch model.page {
+                    case 1: screenTimePage
+                    case 2: gpuPage
+                    case 3: cleanerPage
+                    case 4: SettingsPage(model: model, apply: apply)
+                    default: overview
+                    }
+                }
+                .padding(16)
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 300).pointerStyle(.link)
-            switch tab.value {
-            case 1: gpuPage
-            case 2: cleanerPage
-            default: overview
-            }
-            footer
+            .frame(width: 752)
         }
-        .padding(14)
-        .frame(width: 704)
+        .frame(width: 945, height: 600)
     }
 
-    private var overview: some View {
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("NetSpeed").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 10).padding(.bottom, 10)
+            ForEach(pages.indices, id: \.self) { index in
+                SidebarRow(title: pages[index].0, symbol: pages[index].1, selected: model.page == index) {
+                    model.page = index
+                    if index == 3 && model.categories.isEmpty { model.scanTemporaryFiles() }
+                }
+            }
+            Spacer()
+            SidebarRow(title: "Activity Monitor", symbol: "waveform.path.ecg", selected: false) {
+                NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+            }
+            if !inWindow { SidebarRow(title: "Open window", symbol: "macwindow", selected: false, action: openWindow) }
+            SidebarRow(title: "Quit NetSpeed", symbol: "power", selected: false) { NSApp.terminate(nil) }
+        }
+        .padding(10)
+        .frame(width: 192)
+        .background(Color.surface)
+    }
+
+    var overview: some View {
         VStack(spacing: 14) {
             summary
             let left = showNetwork || showSpeedTest, right = showMemory || showApps
@@ -74,7 +90,7 @@ struct Dashboard: View {
 
     // MARK: GPU
 
-    private var gpuPage: some View {
+    var gpuPage: some View {
         VStack(spacing: 14) {
             VStack(spacing: 6) {
                 SectionTitle(model.gpu.cores > 0 ? "\(model.gpu.name), \(model.gpu.cores)-core GPU" : model.gpu.name)
@@ -109,7 +125,6 @@ struct Dashboard: View {
                 Text("This Mac's graphics driver doesn't report usage.").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: 470, alignment: .top)
     }
 
     private func gauge(_ title: String, _ percent: Double, _ note: String) -> some View {
@@ -118,7 +133,7 @@ struct Dashboard: View {
 
     // MARK: Cleaner
 
-    private var cleanerPage: some View {
+    var cleanerPage: some View {
         let selected = model.categories.filter(\.selected)
         let total = selected.reduce(Int64(0)) { $0 + $1.bytes }
         return VStack(spacing: 14) {
@@ -190,7 +205,6 @@ struct Dashboard: View {
             }
             memory
         }
-        .frame(minHeight: 470, alignment: .top)
     }
 
     private func confirmClean(_ total: Int64) {
@@ -223,14 +237,18 @@ struct Dashboard: View {
                     LineChart(values: model.downloadHistory,
                               ceiling: max(50_000, model.downloadHistory.max() ?? 0), color: .received)
                 }
+                divider
+                metric("Screen time", duration(model.screen.today.total), "today") {
+                    meter(min(1, model.screen.today.total / 28_800), calm: true)
+                }
             }
         }
     }
 
-    private var divider: some View { Rectangle().fill(Color.hairline).frame(width: 1, height: 70) }
+    var divider: some View { Rectangle().fill(Color.hairline).frame(width: 1, height: 70) }
 
-    private func meter(_ fraction: Double) -> some View {
-        SegmentBar(parts: [(fraction, .level(fraction))]).frame(maxHeight: .infinity, alignment: .bottom)
+    private func meter(_ fraction: Double, calm: Bool = false) -> some View {
+        SegmentBar(parts: [(fraction, calm ? .accentColor : .level(fraction))]).frame(maxHeight: .infinity, alignment: .bottom)
     }
 
     private func metric<Chart: View>(_ title: String, _ value: String, _ note: String, @ViewBuilder chart: () -> Chart) -> some View {
@@ -449,19 +467,28 @@ struct Dashboard: View {
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { usage.app?.forceTerminate() }
     }
+}
 
-    // MARK: Footer
+struct SidebarRow: View {
+    let title: String, symbol: String
+    let selected: Bool
+    let action: () -> Void
+    @StateObject private var hover = Box(false)
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Button("Settings") { openSettings() }.buttonStyle(.push)
-            Button("Activity Monitor") {
-                NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).frame(width: 18).foregroundStyle(selected ? Color.accentColor : .secondary)
+                Text(title)
+                Spacer()
             }
-            .buttonStyle(.push)
-            if !inWindow { Button("Open window") { openWindow() }.buttonStyle(.push) }
-            Spacer()
-            Button("Quit NetSpeed") { NSApp.terminate(nil) }.buttonStyle(.push)
+            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(Color.primary.opacity(selected ? 0.10 : hover.value ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hover.value = $0 }
+        .pointerStyle(.link)
     }
 }
