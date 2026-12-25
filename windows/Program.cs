@@ -79,7 +79,7 @@ namespace NetSpeed
 
                 window.Start();
                 Open();
-                app.Exit += (s, e) => tray.Dispose();
+                app.Exit += (s, e) => { window.Save(); tray.Dispose(); };
                 app.Run();
             }
         }

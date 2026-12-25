@@ -19,6 +19,8 @@ namespace NetSpeed
         private readonly Queue<double> gpuHistory = new Queue<double>(Enumerable.Repeat(0d, 60));
         private readonly DispatcherTimer timer = new DispatcherTimer();
         private readonly Widget widget = new Widget();
+        private ScreenTime screen = new ScreenTime();
+        private (string kind, string device, string router) network = ("-", "-", "-");
         private CancellationTokenSource speedTest;
         private List<CleanCategory> categories = new List<CleanCategory>();
         private DateTime lookedUp = DateTime.MinValue;
@@ -54,11 +56,13 @@ namespace NetSpeed
         {
             if (busy) return;
             busy = true;
+            if (Settings.Get("screenTime", true)) screen.Record(Math.Max(1, Settings.Get("interval", 2)) * 2 + 5);
             bool bits = Settings.Get("bits", false), needGpu = IsVisible || Settings.Get("barGpu", false);
             var apps = await Task.Run(() =>
             {
                 readings.Tick();
                 if (needGpu) gpu.Tick();
+                if (IsAppsNeeded) network = Readings.LocalNetwork();
                 return IsAppsNeeded ? Readings.Apps() : null;
             });
             gpuHistory.Enqueue(gpu.Usage); gpuHistory.Dequeue();
@@ -95,7 +99,6 @@ namespace NetSpeed
             DiskNote.Text = Format.Size(readings.DiskFree) + " free";
             DownText.Text = down; UpText.Text = up + " up";
             TotalText.Text = Format.Size(readings.TotalDownload) + " down since start";
-            var network = Readings.LocalNetwork();
             KindText.Text = network.kind; DeviceText.Text = network.device; RouterText.Text = network.router;
             if (apps != null)
             {
@@ -107,7 +110,74 @@ namespace NetSpeed
             GpuText.Text = gpu.Usage.ToString("0") + "%"; SetBar(GpuBar, gpu.Usage);
             GpuMemoryText.Text = Format.Gigabytes(gpu.Memory);
             DrawChart();
+            ShowScreenTime();
         }
+
+        private void ShowScreenTime()
+        {
+            var today = screen.Today;
+            var top = today.Apps.Where(a => a.Value >= 60).OrderByDescending(a => a.Value).Take(7).ToList();
+            TodayText.Text = ScreenTime.Duration(today.Total);
+            TopText.Text = top.Count > 0 ? top[0].Key : "-";
+            StretchText.Text = ScreenTime.Duration(today.Longest);
+            DrawBars(HourBars, today.Hours, 3600, Enumerable.Range(0, 24).Select(h => h % 3 == 0 ? h.ToString() : "").ToArray());
+            var dates = Enumerable.Range(0, 7).Select(i => DateTime.Now.AddDays(i - 6)).ToList();
+            var totals = dates.Select(d => screen.On(d).Total).ToArray();
+            DrawBars(WeekBars, totals, Math.Max(3600, totals.Max()), dates.Select((d, i) => i == 6 ? "Today" : d.ToString("ddd")).ToArray());
+
+            ScreenApps.Children.Clear();
+            if (top.Count == 0)
+                ScreenApps.Children.Add(new TextBlock { Text = "Screen time is counted while NetSpeed is running.", Style = (Style)FindResource("Muted") });
+            foreach (var app in top)
+            {
+                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                foreach (var width in new[] { new GridLength(150), new GridLength(1, GridUnitType.Star), new GridLength(64) })
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+                var name = new TextBlock { Text = app.Key, TextTrimming = TextTrimming.CharacterEllipsis };
+                var bar = new ProgressBar { Maximum = top[0].Value, Value = app.Value, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                var time = new TextBlock { Text = ScreenTime.Duration(app.Value), HorizontalAlignment = HorizontalAlignment.Right };
+                Grid.SetColumn(bar, 1); Grid.SetColumn(time, 2);
+                row.Children.Add(name); row.Children.Add(bar); row.Children.Add(time);
+                ScreenApps.Children.Add(row);
+            }
+        }
+
+        private static void DrawBars(Grid host, double[] values, double ceiling, string[] labels)
+        {
+            host.Children.Clear();
+            host.ColumnDefinitions.Clear();
+            double room = host.Height - 18;
+            for (int i = 0; i < values.Length; i++)
+            {
+                host.ColumnDefinitions.Add(new ColumnDefinition());
+                var column = new DockPanel { Margin = new Thickness(2, 0, 2, 0), ToolTip = ScreenTime.Duration(values[i]), LastChildFill = false };
+                var label = new TextBlock { Text = labels[i], FontSize = 9, Height = 14, HorizontalAlignment = HorizontalAlignment.Center };
+                var bar = new Border { CornerRadius = new CornerRadius(3), Height = Math.Max(3, room * Math.Min(1, values[i] / ceiling)) };
+                bar.SetResourceReference(Border.BackgroundProperty, values[i] > 0 ? "Accent" : "Control");
+                DockPanel.SetDock(label, Dock.Bottom); DockPanel.SetDock(bar, Dock.Bottom);
+                column.Children.Add(label); column.Children.Add(bar);
+                Grid.SetColumn(column, i);
+                host.Children.Add(column);
+            }
+        }
+
+        private void OnErase(object sender, RoutedEventArgs e)
+        {
+            var answer = MessageBox.Show(this, "Delete all screen time history? This can't be undone.", "NetSpeed",
+                                         MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            if (answer != MessageBoxResult.OK) return;
+            screen.Erase();
+            ShowScreenTime();
+        }
+
+        private void OnPage(object sender, SelectionChangedEventArgs e)
+        {
+            if (e.OriginalSource != Tabs) return;
+            if (Tabs.SelectedIndex == 3 && categories.Count == 0 && ScanButton.IsEnabled && IsLoaded && !sampling) OnScan(this, null);
+        }
+
+        private bool sampling;
+        internal void Save() => screen.Save();
 
         /// <summary>Calm accent colour until something needs attention: amber from 75%, red from 90%.</summary>
         private void SetBar(ProgressBar bar, double value)
@@ -230,18 +300,21 @@ namespace NetSpeed
 
         private void BuildSettings()
         {
-            SettingsPanel.Children.Clear();
-            Heading("General");
-            var general = Section();
+            SettingsLeft.Children.Clear();
+            SettingsRight.Children.Clear();
+            var general = Section(SettingsLeft, "General");
             var start = new CheckBox { Content = "Start with Windows", IsChecked = Settings.StartWithWindows };
             start.Click += (s, e) => Settings.StartWithWindows = start.IsChecked == true;
             general.Children.Add(start);
             Option(general, "Dark appearance", "dark", true, ApplyTheme);
-            Option(general, "Show public IP and country (asks cloudflare.com)", "publicIp", true, () => lookedUp = DateTime.MinValue);
             Choice(general, "Update every", "interval", 2, new[] { 1, 2, 3, 5, 10 }, v => v + " s", Restart);
 
-            Heading("Speed widget and tray");
-            var bar = Section();
+            var privacy = Section(SettingsLeft, "Cleaner and privacy");
+            Choice(privacy, "Only remove files older than", "cleanerAge", 3, new[] { 1, 3, 7, 30 }, v => v + " days", null);
+            Option(privacy, "Count screen time (stays on this PC)", "screenTime", true);
+            Option(privacy, "Show public IP and country (asks cloudflare.com)", "publicIp", true, () => lookedUp = DateTime.MinValue);
+
+            var bar = Section(SettingsRight, "Speed widget");
             Option(bar, "Show the floating speed widget", "widget", true, Restart);
             Option(bar, "Download speed", "barDown", true);
             Option(bar, "Upload speed", "barUp", true);
@@ -250,18 +323,13 @@ namespace NetSpeed
             Option(bar, "GPU", "barGpu", false);
             Option(bar, "Free storage", "barDisk", false);
             Option(bar, "Show speeds in bits (Kb/s)", "bits", false);
-
-            Heading("Cleaner");
-            Choice(Section(), "Only remove files older than", "cleanerAge", 3, new[] { 1, 3, 7, 30 }, v => v + " days", null);
         }
 
-        private void Heading(string text) =>
-            SettingsPanel.Children.Add(new TextBlock { Text = text, Style = (Style)FindResource("Heading") });
-
-        private StackPanel Section()
+        private StackPanel Section(Panel column, string title)
         {
+            column.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("Heading") });
             var panel = new StackPanel();
-            SettingsPanel.Children.Add(new Border { Style = (Style)FindResource("Panel"), Child = panel });
+            column.Children.Add(new Border { Style = (Style)FindResource("Panel"), Child = panel });
             return panel;
         }
 
@@ -300,6 +368,18 @@ namespace NetSpeed
         /// <summary>Fills the window with sample values for screenshots.</summary>
         public void Sample(int tab)
         {
+            sampling = true;
+            screen = new ScreenTime(false);
+            var samples = new[] { ("Web browser", 9800.0), ("Code editor", 4300.0), ("Mail", 2100.0), ("Notes", 1500.0), ("Music", 900.0) };
+            for (int i = 0; i < samples.Length; i++)
+            {
+                double left = samples[i].Item2;
+                for (int hour = 9 + i; left > 0; hour++) { var part = Math.Min(1700, left); screen.Add(part, samples[i].Item1, DateTime.Today.AddHours(hour % 24)); left -= part; }
+                screen.EndStretch();
+            }
+            var week = new[] { 21000.0, 17500, 25200, 9000, 6300, 19800 };
+            for (int back = 1; back <= week.Length; back++) screen.Add(week[back - 1], "Web browser", DateTime.Today.AddDays(-back).AddHours(12));
+            ShowScreenTime();
             Tabs.SelectedIndex = tab;
             CpuText.Text = "18%"; SetBar(CpuBar, 18);
             MemoryText.Text = "63%"; SetBar(MemoryBar, 63); MemoryNote.Text = "10.1 GB of 16.0 GB";

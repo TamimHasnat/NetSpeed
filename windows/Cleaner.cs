@@ -18,7 +18,7 @@ namespace NetSpeed
 
     /// <summary>
     /// Only temporary folders are looked at, only files that haven't changed for a number of days, never files
-    /// another program has open. Removed files go to the Recycle Bin.
+    /// another program has open. "In use" is checked at the moment of removal, which keeps scanning fast. Removed files go to the Recycle Bin.
     /// </summary>
     internal static class Cleaner
     {
@@ -32,7 +32,7 @@ namespace NetSpeed
                 new CleanCategory { Title = "Crash dumps", Detail = "Reports left behind by crashed apps.", Root = Path.Combine(local, "CrashDumps") },
             };
             var cutoff = DateTime.UtcNow.AddDays(-minimumAgeDays);
-            foreach (var category in categories) Collect(category, category.Root, cutoff);
+            System.Threading.Tasks.Parallel.ForEach(categories, category => Collect(category, category.Root, cutoff));
             return categories;
         }
 
@@ -44,7 +44,7 @@ namespace NetSpeed
                 if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0) return;   // never follow links
                 foreach (var file in directory.GetFiles())
                 {
-                    if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.LastWriteTimeUtc >= cutoff || file.CreationTimeUtc >= cutoff || InUse(file.FullName)) continue;
+                    if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.LastWriteTimeUtc >= cutoff || file.CreationTimeUtc >= cutoff) continue;
                     category.Files.Add(file.FullName);
                     category.Bytes += file.Length;
                 }

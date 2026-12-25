@@ -1,7 +1,7 @@
 <Window x:Class="NetSpeed.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NetSpeed" Width="760" Height="640" MinWidth="700" MinHeight="560"
+        Title="NetSpeed" Width="1040" Height="680" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12"
         Background="{DynamicResource Back}" Foreground="{DynamicResource Text}">
   <Window.Resources>
@@ -58,7 +58,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TabItem">
-            <Border x:Name="face" CornerRadius="6" Padding="18,5" Margin="0,0,4,10" Background="Transparent">
+            <Border x:Name="face" CornerRadius="7" Padding="12,8" Margin="0,0,14,3" Width="150" Background="Transparent">
               <TextBlock x:Name="label" Text="{TemplateBinding Header}" Foreground="{DynamicResource Dim}" FontWeight="SemiBold"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -73,7 +73,7 @@
     </Style>
   </Window.Resources>
 
-  <TabControl x:Name="Tabs" Margin="14" Background="Transparent" BorderThickness="0" Padding="0">
+  <TabControl x:Name="Tabs" TabStripPlacement="Left" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0" Padding="0">
     <TabItem Header="Overview">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
@@ -160,6 +160,34 @@
       </ScrollViewer>
     </TabItem>
 
+    <TabItem Header="Screen time">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <Border Style="{StaticResource Panel}">
+            <UniformGrid Columns="3">
+              <StackPanel><TextBlock Text="Today" Style="{StaticResource Muted}"/><TextBlock x:Name="TodayText" Style="{StaticResource Big}"/></StackPanel>
+              <StackPanel><TextBlock Text="Most used" Style="{StaticResource Muted}"/><TextBlock x:Name="TopText" Style="{StaticResource Big}" TextTrimming="CharacterEllipsis"/></StackPanel>
+              <StackPanel><TextBlock Text="Longest stretch" Style="{StaticResource Muted}"/><TextBlock x:Name="StretchText" Style="{StaticResource Big}"/></StackPanel>
+            </UniformGrid>
+          </Border>
+          <TextBlock Text="Today by hour" Style="{StaticResource Heading}"/>
+          <Border Style="{StaticResource Panel}"><Grid x:Name="HourBars" Height="110"/></Border>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="Apps today" Style="{StaticResource Heading}"/>
+              <Border Style="{StaticResource Panel}"><StackPanel x:Name="ScreenApps" MinHeight="150"/></Border>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Text="Last 7 days" Style="{StaticResource Heading}"/>
+              <Border Style="{StaticResource Panel}"><Grid x:Name="WeekBars" Height="150"/></Border>
+              <Button Content="Delete history" HorizontalAlignment="Right" Click="OnErase"/>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+
     <TabItem Header="GPU">
       <StackPanel>
         <TextBlock x:Name="GpuName" Style="{StaticResource Heading}"/>
@@ -227,7 +255,11 @@
 
     <TabItem Header="Settings">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="SettingsPanel"/>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel x:Name="SettingsLeft"/>
+          <StackPanel x:Name="SettingsRight" Grid.Column="2"/>
+        </Grid>
       </ScrollViewer>
     </TabItem>
   </TabControl>

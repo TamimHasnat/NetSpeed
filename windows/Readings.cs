@@ -231,8 +231,12 @@ namespace NetSpeed
         public double Usage, Memory;
         private readonly Dictionary<string, CounterSample> last = new Dictionary<string, CounterSample>();
 
-        public Gpu()
+        private bool named;
+
+        /// <summary>Asking Windows for the card's name is slow, so it happens on the first background update.</summary>
+        private void ReadName()
         {
+            named = true;
             try
             {
                 using (var search = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
@@ -244,6 +248,7 @@ namespace NetSpeed
         /// <summary>Uses the same Windows performance counters as Task Manager (Windows 10 1709 and later).</summary>
         public void Tick()
         {
+            if (!named) ReadName();
             try
             {
                 var data = new PerformanceCounterCategory("GPU Engine").ReadCategory()["Utilization Percentage"];
