@@ -32,6 +32,7 @@ If you'd rather not trust a download, build it yourself from this source.
 |---|---|
 | ![Windows overview](docs/windows-overview.png) | ![Windows screen time](docs/windows-screentime.png) |
 | ![Windows cleaner](docs/windows-cleaner.png) | ![Windows settings](docs/windows-settings.png) |
+| ![Windows light mode](docs/windows-light.png) | ![Windows settings, light](docs/windows-settings-light.png) |
 
 Screenshots use sample apps and addresses.
 
