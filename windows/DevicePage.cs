@@ -31,6 +31,11 @@ namespace NetSpeed
             if (Tabs.SelectedIndex != 1) return;
             DevicePanel.Children.Clear();
 
+            // Screenshots take no live readings, so they show sample ones.
+            double cpu = sampling ? 18 : readings.Cpu, total = sampling ? 16d * (1L << 30) : readings.MemoryTotal;
+            double used = sampling ? 10.1 * (1L << 30) : readings.MemoryUsed, gpuLoad = sampling ? 12 : gpu.Usage;
+            double gpuMemory = sampling ? 1.4 * (1L << 30) : gpu.Memory;
+
             var header = new StackPanel();
             header.Children.Add(new TextBlock { Text = device.Name, FontSize = 22, FontWeight = FontWeights.SemiBold });
             header.Children.Add(Note(device.Summary));
@@ -43,7 +48,7 @@ namespace NetSpeed
             if (performance.Count > 0) CoreBars(processor, performance, efficiency.Count > 0 ? "performance threads" : "logical processors");
             if (efficiency.Count > 0) CoreBars(processor, efficiency, "efficiency threads");
             Row(processor, "Chip", device.Chip);
-            Row(processor, "Total load", readings.Cpu.ToString("0") + "%");
+            Row(processor, "Total load", cpu.ToString("0") + "%");
             Heading(DevicePanel, "Processor, " + device.Cores.Count + " logical processors");
             DevicePanel.Children.Add(Card(processor));
 
@@ -52,16 +57,16 @@ namespace NetSpeed
             Native.GlobalMemoryStatusEx(ref status);
             Row(memory, "Installed", device.Installed > 0 ? Format.Gigabytes(device.Installed) : "-");
             Row(memory, "Type", device.MemoryType);
-            Row(memory, "Usable", Format.Gigabytes(readings.MemoryTotal));
-            Row(memory, "In use", Format.Gigabytes(readings.MemoryUsed));
-            Row(memory, "Available", Format.Gigabytes(Math.Max(0, readings.MemoryTotal - readings.MemoryUsed)));
+            Row(memory, "Usable", Format.Gigabytes(total));
+            Row(memory, "In use", Format.Gigabytes(used));
+            Row(memory, "Available", Format.Gigabytes(Math.Max(0, total - used)));
             Row(memory, "Committed", Format.Gigabytes(status.TotalPageFile - status.AvailPageFile) + " of " + Format.Gigabytes(status.TotalPageFile));
 
             var graphics = new StackPanel();
-            Row(graphics, "GPU", gpu.Name);
+            Row(graphics, "GPU", sampling ? "Example graphics card" : gpu.Name);
             Row(graphics, "Driver", device.Driver);
-            Row(graphics, "Load", gpu.Usage.ToString("0") + "%");
-            Row(graphics, "Memory in use", Format.Gigabytes(gpu.Memory));
+            Row(graphics, "Load", gpuLoad.ToString("0") + "%");
+            Row(graphics, "Memory in use", Format.Gigabytes(gpuMemory));
             var screens = sampling ? new string[] { "2560 x 1440 at 165 Hz" }
                 : Forms.Screen.AllScreens.Select(s => s.Bounds.Width + " x " + s.Bounds.Height
                     + (s.Primary && device.RefreshRate > 0 ? " at " + device.RefreshRate + " Hz" : "")).ToArray();
