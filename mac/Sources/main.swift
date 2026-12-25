@@ -46,9 +46,9 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
                             CleanCategory(id: "logs", title: "Old logs", detail: "Diagnostic logs more than a week old.", root: URL(fileURLWithPath: "/"),
                                           files: Array(repeating: URL(fileURLWithPath: "/"), count: 96), bytes: 58_000_000)]
 
-        model.page = tab
+        model.page = max(0, tab)
         app.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
-        let host = NSHostingView(rootView: Dashboard(model: model).background(Color(nsColor: .windowBackgroundColor)))
+        let host = NSHostingView(rootView: Dashboard(model: model, inWindow: tab >= 0).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: host.fittingSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host

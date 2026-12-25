@@ -13,7 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.behavior = .transient
         popover.delegate = self
         item.button?.target = self
-        item.button?.action = #selector(togglePanel)
+        item.button?.action = #selector(clicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         model.isVisible = { [weak self] in
             guard let self else { return false }
             return self.popover.isShown || self.window?.isVisible == true
@@ -50,12 +51,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func dashboard(inWindow: Bool) -> Dashboard {
         Dashboard(model: model, inWindow: inWindow,
-                  openWindow: { [weak self] in self?.showWindow() },
+                  openPage: { [weak self] page in self?.showWindow(page: page) },
                   apply: { [weak self] in self?.applySettings() })
     }
 
+    /// Left click opens the compact panel; right click (or Control-click) opens a menu.
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { showMenu() } else { togglePanel() }
+    }
+
+    private func showMenu() {
+        popover.performClose(nil)
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, key: String = "", tag: Int = 0) {
+            let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            entry.target = self
+            entry.tag = tag
+            menu.addItem(entry)
+        }
+        add("Open NetSpeed", #selector(openFromMenu), key: "o", tag: 0)
+        add("Screen Time", #selector(openFromMenu), tag: 1)
+        add("GPU", #selector(openFromMenu), tag: 2)
+        add("Cleaner", #selector(openFromMenu), tag: 3)
+        add("Settings…", #selector(openFromMenu), key: ",", tag: 4)
+        menu.addItem(.separator())
+        add("Activity Monitor", #selector(openActivityMonitor))
+        add("Open at Login", #selector(toggleLogin))
+        menu.items.last?.state = model.launchesAtLogin ? .on : .off
+        menu.addItem(.separator())
+        add("Quit NetSpeed", #selector(quit), key: "q")
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil   // so the next left click opens the panel again
+    }
+
+    @objc private func openFromMenu(_ sender: NSMenuItem) { showWindow(page: sender.tag) }
+    @objc private func openActivityMonitor() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+    }
+    @objc private func toggleLogin() { model.launchesAtLogin.toggle() }
+    @objc private func quit() { NSApp.terminate(nil) }
+
     /// The panel's views exist only while it is open, so it costs nothing when closed.
-    @objc private func togglePanel() {
+    private func togglePanel() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         let host = NSHostingController(rootView: dashboard(inWindow: false))
@@ -80,7 +119,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         return window
     }
 
-    func showWindow() {
+    func showWindow(page: Int? = nil) {
+        if let page {
+            model.page = page
+            if page == 3 && model.categories.isEmpty { model.scanTemporaryFiles() }
+        }
         popover.performClose(nil)
         if window == nil { window = makeWindow("NetSpeed", dashboard(inWindow: true)) }
         present(window)

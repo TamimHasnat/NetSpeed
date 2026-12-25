@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The dashboard, shown both under the menu bar icon and in the app window: a sidebar and one wide page.
+/// A compact panel under the menu bar icon, and the full dashboard (sidebar and pages) in the app window.
 struct Dashboard: View {
     @ObservedObject var model: Model
     var inWindow = false
-    var openWindow: () -> Void = {}
+    var openPage: (Int) -> Void = { _ in }
     var apply: () -> Void = {}
 
     @AppStorage(Setting.bits) var bits = false
@@ -22,6 +22,26 @@ struct Dashboard: View {
                          ("Cleaner", "sparkles"), ("Settings", "gearshape")]
 
     var body: some View {
+        if inWindow { fullView } else { compactPanel }
+    }
+
+    private var compactPanel: some View {
+        VStack(spacing: 14) {
+            overview
+            HStack(spacing: 8) {
+                Button("Full view") { openPage(0) }.buttonStyle(.primary)
+                Button("Screen time") { openPage(1) }.buttonStyle(.push)
+                Button("Cleaner") { openPage(3) }.buttonStyle(.push)
+                Button("Settings") { openPage(4) }.buttonStyle(.push)
+                Spacer()
+                Button("Quit NetSpeed") { NSApp.terminate(nil) }.buttonStyle(.push)
+            }
+        }
+        .padding(14)
+        .frame(width: 704)
+    }
+
+    private var fullView: some View {
         HStack(spacing: 0) {
             sidebar
             Rectangle().fill(Color.hairline).frame(width: 1)
@@ -55,7 +75,6 @@ struct Dashboard: View {
             SidebarRow(title: "Activity Monitor", symbol: "waveform.path.ecg", selected: false) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
             }
-            if !inWindow { SidebarRow(title: "Open window", symbol: "macwindow", selected: false, action: openWindow) }
             SidebarRow(title: "Quit NetSpeed", symbol: "power", selected: false) { NSApp.terminate(nil) }
         }
         .padding(10)
@@ -400,9 +419,11 @@ struct Dashboard: View {
     // MARK: Apps
 
     private var visibleApps: [AppUsage] {
-        model.apps
+        let found = model.apps
             .filter { search.value.isEmpty || $0.name.localizedCaseInsensitiveContains(search.value) }
             .sorted { sortByCPU.value ? $0.cpu > $1.cpu : $0.memory > $1.memory }
+        // The panel stays compact: the six heaviest apps, or whatever the search finds.
+        return inWindow ? found : Array(found.prefix(6))
     }
 
     private var applications: some View {
@@ -436,7 +457,7 @@ struct Dashboard: View {
             Image(nsImage: usage.icon).resizable().frame(width: 18, height: 18)
             Text(usage.name).lineLimit(1)
             Spacer(minLength: 6)
-            Text(String(format: "%.1f%%", usage.cpu)).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            Text(String(format: "%.1f%%", usage.cpu)).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(width: 48, alignment: .trailing)
             Text(gigabytes(usage.memory)).frame(width: 56, alignment: .trailing)
             if confirming.value == usage.id {
                 Button("Confirm") { usage.app?.terminate(); confirming.value = nil }.buttonStyle(.destroy).frame(width: 58, alignment: .trailing)
