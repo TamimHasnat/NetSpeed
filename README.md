@@ -21,14 +21,16 @@ If you'd rather not trust a download, build it yourself from this source.
 
 | | |
 |---|---|
-| ![Overview](docs/mac-overview.png) | ![Light mode](docs/mac-light.png) |
-| ![GPU](docs/mac-gpu.png) | ![Cleaner](docs/mac-cleaner.png) |
+| ![Overview](docs/mac-overview.png) | ![Screen time](docs/mac-screentime.png) |
+| ![Cleaner](docs/mac-cleaner.png) | ![Settings](docs/mac-settings.png) |
+| ![GPU](docs/mac-gpu.png) | ![Light mode](docs/mac-light.png) |
 
 ### Windows
 
 | | |
 |---|---|
-| ![Windows overview](docs/windows-overview.png) | ![Windows cleaner](docs/windows-cleaner.png) |
+| ![Windows overview](docs/windows-overview.png) | ![Windows screen time](docs/windows-screentime.png) |
+| ![Windows cleaner](docs/windows-cleaner.png) | ![Windows settings](docs/windows-settings.png) |
 
 Screenshots use sample apps and addresses.
 
@@ -41,6 +43,7 @@ Screenshots use sample apps and addresses.
 | Processor, memory, storage | Yes | Yes |
 | Device IP, router, public IP, country | Yes | Yes |
 | Speed test | Apple's `networkQuality` | Cloudflare |
+| Screen time by app, hour and day | Yes | Yes |
 | GPU page | Device, renderer, tiler, memory, displays | 3D load and dedicated memory |
 | Close or force quit apps | Yes | Yes |
 | Temporary file cleaner | Caches, temp files, old logs | Temp folders, crash dumps |
@@ -58,7 +61,8 @@ Screenshots use sample apps and addresses.
 
 ## Privacy
 
-No analytics, no accounts. The only network requests are:
+No analytics, no accounts. Screen time is counted by NetSpeed itself, kept on your computer for 30 days, and can be
+turned off or deleted. The only network requests are:
 
 - `cloudflare.com/cdn-cgi/trace` for your public IP and country (can be turned off in Settings)
 - the speed test, only when you start it. It can transfer hundreds of MB or more.
