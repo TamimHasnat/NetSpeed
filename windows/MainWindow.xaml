@@ -73,7 +73,7 @@
     </Style>
   </Window.Resources>
 
-  <TabControl x:Name="Tabs" TabStripPlacement="Left" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0" Padding="0">
+  <TabControl x:Name="Tabs" Foreground="{DynamicResource Text}" TabStripPlacement="Left" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0" Padding="0">
     <TabItem Header="Overview">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
