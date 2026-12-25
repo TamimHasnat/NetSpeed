@@ -64,9 +64,23 @@ namespace NetSpeed
                 void Open() { window.Show(); window.WindowState = WindowState.Normal; window.Activate(); }
                 window.OnWidgetOpen(Open);
 
+                void Page(int index) { window.ShowPage(index); Open(); }
+                void Quit() { window.Quitting = true; app.Shutdown(); }
+                var entries = new (string title, Action run)[]
+                {
+                    ("Open NetSpeed", () => Page(0)), ("Screen time", () => Page(1)), ("GPU", () => Page(2)),
+                    ("Cleaner", () => Page(3)), ("Settings", () => Page(4)), ("Quit NetSpeed", Quit),
+                };
                 var menu = new Forms.ContextMenuStrip();
-                menu.Items.Add("Open NetSpeed", null, (s, e) => Open());
-                menu.Items.Add("Quit", null, (s, e) => { window.Quitting = true; app.Shutdown(); });
+                var widgetMenu = new ContextMenu();
+                foreach (var entry in entries)
+                {
+                    menu.Items.Add(entry.title, null, (s, e) => entry.run());
+                    var item = new MenuItem { Header = entry.title };
+                    item.Click += (s, e) => entry.run();
+                    widgetMenu.Items.Add(item);
+                }
+                window.SetWidgetMenu(widgetMenu);
                 var tray = new Forms.NotifyIcon
                 {
                     Icon = Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),

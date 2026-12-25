@@ -36,6 +36,9 @@ namespace NetSpeed
             timer.Tick += async (s, e) => await Tick();
         }
 
+        internal void SetWidgetMenu(ContextMenu menu) => widget.ContextMenu = menu;
+        internal void ShowPage(int index) => Tabs.SelectedIndex = index;
+
         internal void OnWidgetOpen(Action open) => widget.Subscribe(open);
 
         public async void Start()
