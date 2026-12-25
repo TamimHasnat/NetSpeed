@@ -22,11 +22,12 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Compress-Archive -Path out/NetSpeed.exe* -DestinationPath dist/NetSpeed-Windows.zip -ErrorAction Stop
           Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-overview.png", '0' -Wait
-          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-screentime.png", '1' -Wait
-          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-cleaner.png", '3' -Wait
-          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-settings.png", '4' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-thispc.png", '1' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-screentime.png", '2' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-cleaner.png", '4' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-settings.png", '5' -Wait
           Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-light.png", '0', 'light' -Wait
-          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-settings-light.png", '4', 'light' -Wait
+          Start-Process out/NetSpeed.exe -ArgumentList '--snapshot', "$PWD/dist/windows-settings-light.png", '5', 'light' -Wait
       - uses: actions/upload-artifact@v4
         with:
           name: windows
