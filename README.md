@@ -22,6 +22,7 @@ If you'd rather not trust a download, build it yourself from this source.
 | | |
 |---|---|
 | ![Menu bar panel](docs/mac-menu.png) | ![Full view](docs/mac-overview.png) |
+| ![This Mac](docs/mac-thismac.png) | |
 | ![Screen time](docs/mac-screentime.png) | ![Light mode](docs/mac-light.png) |
 | ![Cleaner](docs/mac-cleaner.png) | ![Settings](docs/mac-settings.png) |
 | ![GPU](docs/mac-gpu.png) | |
@@ -30,7 +31,8 @@ If you'd rather not trust a download, build it yourself from this source.
 
 | | |
 |---|---|
-| ![Windows overview](docs/windows-overview.png) | ![Windows screen time](docs/windows-screentime.png) |
+| ![Windows overview](docs/windows-overview.png) | ![This PC](docs/windows-thispc.png) |
+| ![Windows screen time](docs/windows-screentime.png) | |
 | ![Windows cleaner](docs/windows-cleaner.png) | ![Windows settings](docs/windows-settings.png) |
 | ![Windows light mode](docs/windows-light.png) | ![Windows settings, light](docs/windows-settings-light.png) |
 
@@ -44,6 +46,7 @@ Screenshots use sample apps and addresses.
 | Quick look and menu | Click for a compact panel, right-click for a menu | Double-click the widget for the dashboard, right-click for a menu |
 | Choose what the bar shows (speed, CPU, memory, GPU, storage) | Yes, plus country flag | Yes |
 | Processor, memory, storage | Yes | Yes |
+| This Mac / This PC: device name, per-core load, memory, graphics, drives, model | Yes | Yes |
 | Device IP, router, public IP, country | Yes | Yes |
 | Speed test | Apple's `networkQuality` | Cloudflare |
 | Screen time by app, hour and day | Yes | Yes |
