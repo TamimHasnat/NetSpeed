@@ -1,0 +1,467 @@
+import SwiftUI
+
+/// The single page shown both in the menu bar panel and in the app window.
+struct Dashboard: View {
+    @ObservedObject var model: Model
+    var inWindow = false
+    var openWindow: () -> Void = {}
+    var openSettings: () -> Void = {}
+
+    @AppStorage(Setting.bits) private var bits = false
+    @AppStorage(Setting.publicIP) private var showPublicIP = true
+    @AppStorage(Setting.showNetwork) private var showNetwork = true
+    @AppStorage(Setting.showSpeedTest) private var showSpeedTest = true
+    @AppStorage(Setting.showMemory) private var showMemory = true
+    @AppStorage(Setting.showApps) private var showApps = true
+    @AppStorage(Setting.cleanerAge) private var cleanerAge = 3
+    @StateObject private var tab: Box<Int>
+    @StateObject private var sortByCPU = Box(false)
+    @StateObject private var search = Box("")
+    @StateObject private var confirming = Box<pid_t?>(nil)
+
+    init(model: Model, inWindow: Bool = false, startTab: Int = 0,
+         openWindow: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {}) {
+        self.model = model
+        self.inWindow = inWindow
+        self.openWindow = openWindow
+        self.openSettings = openSettings
+        _tab = StateObject(wrappedValue: Box(startTab))
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Picker("View", selection: $tab.value) {
+                Text("Overview").tag(0)
+                Text("GPU").tag(1)
+                Text("Cleaner").tag(2)
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 300).pointerStyle(.link)
+            switch tab.value {
+            case 1: gpuPage
+            case 2: cleanerPage
+            default: overview
+            }
+            footer
+        }
+        .padding(14)
+        .frame(width: 704)
+    }
+
+    private var overview: some View {
+        VStack(spacing: 14) {
+            summary
+            let left = showNetwork || showSpeedTest, right = showMemory || showApps
+            if left || right {
+                HStack(alignment: .top, spacing: 14) {
+                    if left {
+                        VStack(spacing: 14) {
+                            if showNetwork { network }
+                            if showSpeedTest { speedTest }
+                        }
+                        .frame(width: right ? 300 : nil)
+                    }
+                    if right {
+                        VStack(spacing: 14) {
+                            if showMemory { memory }
+                            if showApps { applications }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: GPU
+
+    private var gpuPage: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                SectionTitle(model.gpu.cores > 0 ? "\(model.gpu.name), \(model.gpu.cores)-core GPU" : model.gpu.name)
+                Group_ {
+                    HStack(spacing: 0) {
+                        gauge("Device", model.gpu.device, "Overall load")
+                        divider
+                        gauge("Renderer", model.gpu.renderer, "Shading pixels")
+                        divider
+                        gauge("Tiler", model.gpu.tiler, "Processing geometry")
+                        divider
+                        metric("Graphics memory", gigabytes(model.gpu.memory), "of \(gigabytes(Memory.total)) shared") {
+                            meter(model.gpu.memory / Memory.total)
+                        }
+                    }
+                }
+            }
+            VStack(spacing: 6) {
+                SectionTitle("GPU history")
+                Group_ { LineChart(values: model.gpuHistory, ceiling: 100, color: .accentColor).frame(height: 150).padding(12) }
+            }
+            VStack(spacing: 6) {
+                SectionTitle("Displays")
+                Group_ {
+                    ForEach(model.displays) { display in
+                        if display.id > 0 { Divided() }
+                        InfoRow(label: display.name, value: display.detail)
+                    }
+                }
+            }
+            if !model.gpu.available {
+                Text("This Mac's graphics driver doesn't report usage.").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: 470, alignment: .top)
+    }
+
+    private func gauge(_ title: String, _ percent: Double, _ note: String) -> some View {
+        metric(title, String(format: "%.0f%%", percent), note) { meter(percent / 100) }
+    }
+
+    // MARK: Cleaner
+
+    private var cleanerPage: some View {
+        let selected = model.categories.filter(\.selected)
+        let total = selected.reduce(Int64(0)) { $0 + $1.bytes }
+        return VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                SectionTitle(title: "Temporary files") {
+                    Picker("Older than", selection: $cleanerAge) {
+                        Text("Older than 1 day").tag(1)
+                        Text("Older than 3 days").tag(3)
+                        Text("Older than 7 days").tag(7)
+                        Text("Older than 30 days").tag(30)
+                    }
+                    .labelsHidden().fixedSize().controlSize(.small).pointerStyle(.link)
+                    Button(model.scanning ? "Working…" : "Scan") { model.scanTemporaryFiles() }
+                        .buttonStyle(.primary).disabled(model.scanning)
+                }
+                Group_ {
+                    if model.categories.isEmpty {
+                        Text(model.cleanMessage ?? (model.scanning ? "Looking for temporary files…" : "Scan to see what can be removed. Nothing is touched until you choose Clean."))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: 90).padding(12)
+                    } else {
+                        ForEach(model.categories.indices, id: \.self) { index in
+                            let category = model.categories[index]
+                            if index > 0 { Divided() }
+                            HStack(spacing: 10) {
+                                Toggle("", isOn: Binding(
+                                    get: { model.categories.indices.contains(index) && model.categories[index].selected },
+                                    set: { if model.categories.indices.contains(index) { model.categories[index].selected = $0 } }))
+                                    .labelsHidden().toggleStyle(.checkbox).pointerStyle(.link)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(category.title).font(.system(size: 12, weight: .medium))
+                                    Text(category.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([category.root]) }.buttonStyle(.push)
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(fileSize(Double(category.bytes))).font(.system(size: 12, weight: .medium))
+                                    Text("\(category.files.count) files").font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                                .monospacedDigit().frame(width: 90, alignment: .trailing)
+                            }
+                            .padding(.horizontal, 12).frame(height: 46)
+                        }
+                    }
+                }
+                if !model.categories.isEmpty {
+                    HStack {
+                        Text("\(fileSize(Double(total))) selected. Files go to the Trash, so you can restore them.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clean selected") { confirmClean(total) }.buttonStyle(.primary)
+                            .disabled(model.scanning || total == 0)
+                    }
+                }
+            }
+            VStack(spacing: 6) {
+                SectionTitle("What is never touched")
+                Group_ {
+                    InfoRow(label: "Files in use by any app", value: "Skipped")
+                    Divided()
+                    InfoRow(label: "Folders of running apps", value: "Skipped")
+                    Divided()
+                    InfoRow(label: "Apple's own caches", value: "Skipped")
+                    Divided()
+                    InfoRow(label: "Recently changed files", value: "Skipped")
+                    Divided()
+                    InfoRow(label: "Documents, downloads, photos, settings", value: "Never scanned")
+                }
+            }
+            memory
+        }
+        .frame(minHeight: 470, alignment: .top)
+    }
+
+    private func confirmClean(_ total: Int64) {
+        let alert = NSAlert()
+        alert.messageText = "Move \(fileSize(Double(total))) of temporary files to the Trash?"
+        alert.informativeText = "Running apps and files in use are left alone."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { model.cleanTemporaryFiles() }
+    }
+
+    // MARK: Summary strip
+
+    private var summary: some View {
+        Group_ {
+            HStack(spacing: 0) {
+                metric("Processor", String(format: "%.0f%%", model.cpu), String(format: "%.0f%% system", model.systemCPU)) {
+                    LineChart(values: model.cpuHistory, ceiling: 100, color: .accentColor)
+                }
+                divider
+                metric("Memory", String(format: "%.0f%%", 100 * model.memory.used / Memory.total), "\(gigabytes(model.memory.used)) used") {
+                    meter(model.memory.used / Memory.total)
+                }
+                divider
+                metric("Storage", String(format: "%.0f%%", 100 * (1 - model.disk.free / model.disk.total)), "\(fileSize(model.disk.free)) free") {
+                    meter(1 - model.disk.free / model.disk.total)
+                }
+                divider
+                metric("Internet", speed(model.download, bits: bits), "\(speed(model.upload, bits: bits)) up") {
+                    LineChart(values: model.downloadHistory,
+                              ceiling: max(50_000, model.downloadHistory.max() ?? 0), color: .received)
+                }
+            }
+        }
+    }
+
+    private var divider: some View { Rectangle().fill(Color.hairline).frame(width: 1, height: 70) }
+
+    private func meter(_ fraction: Double) -> some View {
+        SegmentBar(parts: [(fraction, .level(fraction))]).frame(maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private func metric<Chart: View>(_ title: String, _ value: String, _ note: String, @ViewBuilder chart: () -> Chart) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 22, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(note).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            chart().frame(height: 22)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Network
+
+    private var network: some View {
+        VStack(spacing: 6) {
+            SectionTitle(title: "Network") {
+                Button { model.refresh(); model.lookUpPublicAddress() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.push)
+                    .help("Refresh network details")
+            }
+            Group_ {
+                InfoRow(label: "Connection", value: model.network.kind)
+                Divided()
+                InfoRow(label: "Device IP", value: model.network.device, copy: model.network.device)
+                Divided()
+                InfoRow(label: "Router", value: model.network.router, copy: model.network.router)
+                Divided()
+                if showPublicIP {
+                    InfoRow(label: "Public IP",
+                            value: model.publicAddress?.ip ?? (model.lookingUp ? "Looking up…" : "Unavailable"),
+                            copy: model.publicAddress?.ip)
+                    Divided()
+                    InfoRow(label: "Country",
+                            value: model.publicAddress.map { "\($0.flag)  \($0.country)" } ?? "—")
+                } else {
+                    InfoRow(label: "Public IP", value: "Turned off in Settings")
+                }
+                Divided()
+                InfoRow(label: "Since launch",
+                        value: "↓ \(fileSize(model.totalDownload))   ↑ \(fileSize(model.totalUpload))")
+            }
+        }
+    }
+
+    private var speedTest: some View {
+        VStack(spacing: 6) {
+            SectionTitle(title: "Speed test") {
+                if model.testStarted == nil {
+                    Button(model.speedResult == nil ? "Start test" : "Test again") { model.startSpeedTest() }.buttonStyle(.primary)
+                } else {
+                    Button("Cancel") { model.cancelSpeedTest() }.buttonStyle(.push)
+                }
+            }
+            Group_ {
+                HStack(spacing: 0) {
+                    result("Download", model.speedResult?.download, .received)
+                    Rectangle().fill(Color.hairline).frame(width: 1, height: 44)
+                    result("Upload", model.speedResult?.upload, .sent)
+                }
+                .opacity(model.testStarted == nil ? 1 : 0.35)
+                Divided()
+                Group {
+                    if let started = model.testStarted {
+                        TimelineView(.periodic(from: started, by: 1)) { context in
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("Testing, about 30 to 60 seconds (\(Int(context.date.timeIntervalSince(started))) s)")
+                            }
+                        }
+                    } else if let error = model.testError {
+                        Text(error)
+                    } else if let result = model.speedResult {
+                        Text(String(format: "Ping %.0f ms, %.0f RPM, tested ", result.ping, result.responsiveness)
+                             + result.date.formatted(date: .omitted, time: .shortened))
+                    } else {
+                        Text("Uses Apple's test. It can transfer 1 GB or more.")
+                    }
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+            }
+        }
+    }
+
+    private func result(_ title: String, _ bitsPerSecond: Double?, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(bitsPerSecond.map { String(format: "%.0f", $0 / 1_000_000) } ?? "—")
+                    .font(.system(size: 26, weight: .medium)).monospacedDigit()
+                Text("Mbps").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 4) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+    }
+
+    // MARK: Memory
+
+    private var memory: some View {
+        VStack(spacing: 6) {
+            SectionTitle(title: "Memory") {
+                Text("Pressure: \(memoryPressure().lowercased())").font(.system(size: 11)).foregroundStyle(.secondary)
+                Button(model.freeing ? "Waiting…" : "Free up memory") { model.freeMemory() }
+                    .buttonStyle(.push)
+                    .disabled(model.freeing)
+                    .help("Clears cached files from memory. Apps stay open. Needs your password.")
+            }
+            Group_ {
+                VStack(spacing: 10) {
+                    SegmentBar(parts: [(model.memory.app / Memory.total, .appMemory),
+                                       (model.memory.wired / Memory.total, .wiredMemory),
+                                       (model.memory.compressed / Memory.total, .compressedMemory)])
+                    HStack {
+                        legend("App", model.memory.app, .appMemory)
+                        legend("Wired", model.memory.wired, .wiredMemory)
+                        legend("Compressed", model.memory.compressed, .compressedMemory)
+                        legend("Cached", model.memory.cached, Color.primary.opacity(0.25))
+                    }
+                    if let message = model.freeMessage {
+                        Text(message).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(12)
+            }
+        }
+    }
+
+    private func legend(_ title: String, _ bytes: Double, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Text(gigabytes(bytes)).font(.system(size: 12, weight: .medium)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Apps
+
+    private var visibleApps: [AppUsage] {
+        model.apps
+            .filter { search.value.isEmpty || $0.name.localizedCaseInsensitiveContains(search.value) }
+            .sorted { sortByCPU.value ? $0.cpu > $1.cpu : $0.memory > $1.memory }
+    }
+
+    private var applications: some View {
+        VStack(spacing: 6) {
+            SectionTitle(title: "Apps") {
+                TextField("Search", text: $search.value).textFieldStyle(.roundedBorder).controlSize(.small).frame(width: 140)
+                Picker("Sort by", selection: $sortByCPU.value) {
+                    Text("Memory").tag(false)
+                    Text("CPU").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize().pointerStyle(.link)
+            }
+            Group_ {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(visibleApps) { usage in appRow(usage) }
+                        if visibleApps.isEmpty {
+                            Text(search.value.isEmpty ? "Reading apps…" : "No app matches “\(search.value)”.")
+                                .font(.system(size: 12)).foregroundStyle(.secondary).padding(16)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(height: 232)
+            }
+        }
+    }
+
+    private func appRow(_ usage: AppUsage) -> some View {
+        HStack(spacing: 8) {
+            Image(nsImage: usage.icon).resizable().frame(width: 18, height: 18)
+            Text(usage.name).lineLimit(1)
+            Spacer(minLength: 6)
+            Text(String(format: "%.1f%%", usage.cpu)).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            Text(gigabytes(usage.memory)).frame(width: 56, alignment: .trailing)
+            if confirming.value == usage.id {
+                Button("Confirm") { usage.app?.terminate(); confirming.value = nil }.buttonStyle(.destroy).frame(width: 58, alignment: .trailing)
+            } else {
+                Button("Quit") { confirming.value = usage.id }.buttonStyle(.push).frame(width: 58, alignment: .trailing)
+            }
+        }
+        .font(.system(size: 12))
+        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Show") { usage.app?.activate() }
+            Button("Reveal in Finder") {
+                if let url = usage.app?.bundleURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+            Divider()
+            Button("Force Quit") { confirmForceQuit(usage) }
+        }
+    }
+
+    private func confirmForceQuit(_ usage: AppUsage) {
+        let alert = NSAlert()
+        alert.messageText = "Force quit \(usage.name)?"
+        alert.informativeText = "Unsaved changes in this app will be lost."
+        alert.addButton(withTitle: "Force Quit").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { usage.app?.forceTerminate() }
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button("Settings") { openSettings() }.buttonStyle(.push)
+            Button("Activity Monitor") {
+                NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+            }
+            .buttonStyle(.push)
+            if !inWindow { Button("Open window") { openWindow() }.buttonStyle(.push) }
+            Spacer()
+            Button("Quit NetSpeed") { NSApp.terminate(nil) }.buttonStyle(.push)
+        }
+    }
+}
