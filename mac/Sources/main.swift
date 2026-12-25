@@ -25,6 +25,7 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
             model.screen.add(seconds: [21_000, 17_500, 25_200, 9_000, 6_300, 19_800][back - 1], app: "com.apple.Safari", name: "Safari",
                              at: Calendar.current.date(byAdding: .day, value: -back, to: Date())!)
         }
+        model.screen.endStretch()   // past days must not count towards today's longest stretch
         for _ in 0..<59 { Thread.sleep(forTimeInterval: 0.05); model.tick() }
         Thread.sleep(forTimeInterval: 1); model.tick()
         model.memory = readMemory(); model.disk = readDisk(); model.gpu = readGPU()
@@ -46,15 +47,52 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--snapshot" {
                             CleanCategory(id: "logs", title: "Old logs", detail: "Diagnostic logs more than a week old.", root: URL(fileURLWithPath: "/"),
                                           files: Array(repeating: URL(fileURLWithPath: "/"), count: 96), bytes: 58_000_000)]
 
+        // A made-up machine, so screenshots carry no name or serial number.
+        var sampleHardware = Hardware.quick()
+        sampleHardware.name = "My Mac"; sampleHardware.model = "Mac Studio"; sampleHardware.identifier = "Mac16,9"
+        sampleHardware.modelNumber = "—"; sampleHardware.serial = "—"; sampleHardware.memoryType = "LPDDR5"
+        sampleHardware.gpuCores = 32; sampleHardware.metal = "Metal 4"
+        model.hardware = sampleHardware
+        model.coreLoads = sampleHardware.cores.map { $0.efficiency ? 46 + Double($0.id * 7 % 30) : 8 + Double($0.id * 13 % 40) }
+        model.volumes = [Volume(name: "Macintosh HD", format: "APFS", free: 245_000_000_000, total: 494_000_000_000),
+                         Volume(name: "External drive", format: "APFS", free: 1_310_000_000_000, total: 2_000_000_000_000)]
+        model.loadAverages = "2.41   2.10   1.96"; model.thermal = "Normal"; model.swap = 0; model.battery = nil
+
+        let speeds: [Double] = (0..<60).map { index in
+            let x = Double(index)
+            let slow: Double = abs(sin(x / 5)) * 0.3
+            let fast: Double = abs(sin(x / 2.3)) * 0.25
+            return (slow + fast + 0.35) * 2_800_000
+        }
+        model.download = 2_400_000; model.upload = 180_000
+        model.downloadHistory = speeds
         model.page = max(0, tab)
         app.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         let host = NSHostingView(rootView: Dashboard(model: model, inWindow: tab >= 0).background(Color(nsColor: .windowBackgroundColor)))
-        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: host.fittingSize),
+        // Draw at three times the size, so screenshots are sharp on any display.
+        let size = host.fittingSize, big = NSSize(width: size.width * 3, height: size.height * 3)
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: big),
                               styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = host
+        let container = NSView(frame: NSRect(origin: .zero, size: big))
+        container.wantsLayer = true
+        container.setBoundsSize(size)
+        host.frame = NSRect(origin: .zero, size: size)
+        container.addSubview(host)
+        window.contentView = container
         window.orderBack(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(1))
-        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        func sharpen(_ layer: CALayer) {
+            layer.contentsScale = 3
+            let picture = layer.contents.map { CFGetTypeID($0 as CFTypeRef) == CGImage.typeID } ?? false
+            if !picture { layer.setNeedsDisplay() }
+            layer.sublayers?.forEach(sharpen)
+        }
+        if let layer = container.layer { sharpen(layer) }
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        if let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            bitmap.size = size
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
         }

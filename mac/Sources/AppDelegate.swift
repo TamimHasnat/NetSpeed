@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(entry)
         }
         add("Open NetSpeed", #selector(openFromMenu), key: "o", tag: 0)
+        add("This Mac", #selector(openFromMenu), tag: 5)
         add("Screen Time", #selector(openFromMenu), tag: 1)
         add("GPU", #selector(openFromMenu), tag: 2)
         add("Cleaner", #selector(openFromMenu), tag: 3)

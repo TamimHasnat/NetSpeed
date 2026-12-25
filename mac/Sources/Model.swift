@@ -60,6 +60,15 @@ final class Model: ObservableObject {
     @Published var scanning = false
     @Published var cleanMessage: String?
     @Published var page = 0
+    @Published var hardware = Hardware.quick()
+    @Published var coreLoads: [Double] = []
+    @Published var volumes: [Volume] = []
+    @Published var battery: Battery?
+    @Published var swap = 0.0
+    @Published var loadAverages = "—"
+    @Published var thermal = "—"
+    private var lastCores = coreTicks()
+    private var readHardwareDetails = false
     let screen: ScreenTime
     private var readingApps = false
 
@@ -104,9 +113,31 @@ final class Model: ObservableObject {
         if isVisible() { refresh() }
     }
 
+    /// Per-core load and the other readings on the This Mac page.
+    private func refreshDevice() {
+        let cores = coreTicks()
+        if cores.count == lastCores.count {
+            let loads = zip(cores, lastCores).map { now, old in 100 * (now.busy - old.busy) / max(1, now.total - old.total) }
+            // Opening the panel can ask twice within a moment; keep the earlier sample until time has passed.
+            if zip(cores, lastCores).contains(where: { $0.total - $1.total > 20 }) { coreLoads = loads; lastCores = cores }
+        }
+        swap = swapUsed()
+        loadAverages = loadAverage()
+        thermal = thermalState()
+        battery = readBattery()
+        guard !readHardwareDetails else { return }
+        readHardwareDetails = true
+        let known = hardware
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let detailed = known.detailed()
+            DispatchQueue.main.async { self?.hardware = detailed }
+        }
+    }
+
     func refresh() {
         memory = readMemory()
         readSlowThings()
+        refreshDevice()
         gpu = readGPU()
         displays = readDisplays()
         let current = readLocalNetwork()
@@ -120,10 +151,11 @@ final class Model: ObservableObject {
         guard !readingApps else { return }
         readingApps = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let apps = readApps(), disk = readDisk()
+            let apps = readApps(), disk = readDisk(), volumes = readVolumes()
             DispatchQueue.main.async {
                 self?.apps = apps
                 self?.disk = disk
+                self?.volumes = volumes
                 self?.readingApps = false
             }
         }

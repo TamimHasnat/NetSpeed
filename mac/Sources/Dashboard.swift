@@ -17,9 +17,11 @@ struct Dashboard: View {
     @StateObject var sortByCPU = Box(false)
     @StateObject var search = Box("")
     @StateObject var confirming = Box<pid_t?>(nil)
+    @StateObject var showSerial = Box(false)
 
-    private let pages = [("Overview", "square.grid.2x2"), ("Screen time", "hourglass"), ("GPU", "cpu"),
-                         ("Cleaner", "sparkles"), ("Settings", "gearshape")]
+    /// Sidebar order; the number is the page's id.
+    private let pages = [(0, "Overview", "square.grid.2x2"), (5, "This Mac", "desktopcomputer"), (1, "Screen time", "hourglass"),
+                         (2, "GPU", "cpu"), (3, "Cleaner", "sparkles"), (4, "Settings", "gearshape")]
 
     var body: some View {
         if inWindow { fullView } else { compactPanel }
@@ -27,12 +29,19 @@ struct Dashboard: View {
 
     private var compactPanel: some View {
         VStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(model.hardware.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(model.hardware.summary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                Text("Up \(uptime(since: model.hardware.booted))").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 2)
             overview
             HStack(spacing: 8) {
                 Button("Full view") { openPage(0) }.buttonStyle(.primary)
+                Button("This Mac") { openPage(5) }.buttonStyle(.push)
                 Button("Screen time") { openPage(1) }.buttonStyle(.push)
                 Button("Cleaner") { openPage(3) }.buttonStyle(.push)
-                Button("Settings") { openPage(4) }.buttonStyle(.push)
                 Spacer()
                 Button("Quit NetSpeed") { NSApp.terminate(nil) }.buttonStyle(.push)
             }
@@ -52,6 +61,7 @@ struct Dashboard: View {
                     case 2: gpuPage
                     case 3: cleanerPage
                     case 4: SettingsPage(model: model, apply: apply)
+                    case 5: devicePage
                     default: overview
                     }
                 }
@@ -64,11 +74,15 @@ struct Dashboard: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("NetSpeed").font(.system(size: 15, weight: .semibold)).padding(.horizontal, 10).padding(.bottom, 10)
-            ForEach(pages.indices, id: \.self) { index in
-                SidebarRow(title: pages[index].0, symbol: pages[index].1, selected: model.page == index) {
-                    model.page = index
-                    if index == 3 && model.categories.isEmpty { model.scanTemporaryFiles() }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.hardware.name).font(.system(size: 15, weight: .semibold)).lineLimit(2)
+                Text(model.hardware.model).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 12)
+            ForEach(pages, id: \.0) { id, title, symbol in
+                SidebarRow(title: title, symbol: symbol, selected: model.page == id) {
+                    model.page = id
+                    if id == 3 && model.categories.isEmpty { model.scanTemporaryFiles() }
                 }
             }
             Spacer()
