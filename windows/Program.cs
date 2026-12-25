@@ -72,8 +72,8 @@ namespace NetSpeed
                 void Quit() { window.Quitting = true; app.Shutdown(); }
                 var entries = new (string title, Action run)[]
                 {
-                    ("Open NetSpeed", () => Page(0)), ("Screen time", () => Page(1)), ("GPU", () => Page(2)),
-                    ("Cleaner", () => Page(3)), ("Settings", () => Page(4)), ("Quit NetSpeed", Quit),
+                    ("Open NetSpeed", () => Page(0)), ("This PC", () => Page(1)), ("Screen time", () => Page(2)), ("GPU", () => Page(3)),
+                    ("Cleaner", () => Page(4)), ("Settings", () => Page(5)), ("Quit NetSpeed", Quit),
                 };
                 ContextMenu BuildMenu()
                 {
@@ -118,6 +118,7 @@ namespace NetSpeed
         {
             var window = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
             Theme.Apply(!light);
+            if (tab == 1) window.Height = 1300;   // the whole This PC page in one picture
             window.Sample(tab);
             window.Show();
             window.UpdateLayout();

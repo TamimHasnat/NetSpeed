@@ -92,6 +92,12 @@
       </ScrollViewer>
     </TabItem>
 
+    <TabItem Header="This PC" Tag="&#xE7F4;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="DevicePanel"/>
+      </ScrollViewer>
+    </TabItem>
+
     <TabItem Header="Screen time" Tag="&#xE823;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>

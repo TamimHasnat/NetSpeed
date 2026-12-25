@@ -35,6 +35,8 @@ namespace NetSpeed
             SourceInitialized += (sender, args) => Theme.TitleBar(this);
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += (sender, args) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply()));
             BuildSettings();
+            device.ReadCores();
+            Tabs.Tag = device.Name;
             timer.Tick += async (s, e) => await Tick();
         }
 
@@ -67,6 +69,7 @@ namespace NetSpeed
             {
                 readings.Tick();
                 if (needGpu) gpu.Tick();
+                if (IsAppsNeeded) { device.ReadLoads(); volumes = Device.Volumes(); }
                 if (IsAppsNeeded) network = Readings.LocalNetwork();
                 return IsAppsNeeded ? Readings.Apps() : null;
             });
@@ -116,6 +119,7 @@ namespace NetSpeed
             GpuMemoryText.Text = Format.Gigabytes(gpu.Memory);
             DrawChart();
             ShowScreenTime();
+            ShowDevice();
         }
 
         private void ShowScreenTime()
@@ -176,7 +180,8 @@ namespace NetSpeed
         private void OnPage(object sender, SelectionChangedEventArgs e)
         {
             if (e.OriginalSource != Tabs) return;
-            if (Tabs.SelectedIndex == 3 && categories.Count == 0 && ScanButton.IsEnabled && IsLoaded && !sampling) OnScan(this, null);
+            if (Tabs.SelectedIndex == 1 && IsLoaded && !sampling) { ReadDevice(); ShowDevice(); }
+            if (Tabs.SelectedIndex == 4 && categories.Count == 0 && ScanButton.IsEnabled && IsLoaded && !sampling) OnScan(this, null);
         }
 
         private bool sampling;
@@ -367,7 +372,22 @@ namespace NetSpeed
             var week = new[] { 21000.0, 17500, 25200, 9000, 6300, 19800 };
             for (int back = 1; back <= week.Length; back++) screen.Add(week[back - 1], "Web browser", DateTime.Today.AddDays(-back).AddHours(12));
             ShowScreenTime();
+            // A made-up machine, so screenshots carry no name or serial number.
+            device = new Device
+            {
+                Name = "My PC", Maker = "Custom", Model = "desktop", Chip = "8-core processor", OsName = "Windows 11 Pro (build 26100)",
+                MemoryType = "DDR5, 5600 MT/s", Installed = 16UL << 30, Board = "Example board", Bios = "1.0", Driver = "32.0",
+                Booted = DateTime.Now.AddHours(-30), Detailed = true,
+                Cores = Enumerable.Range(0, 16).Select(i => new Device.Core { Id = i, Efficiency = i >= 12 }).ToList(),
+                Loads = Enumerable.Range(0, 16).Select(i => i >= 12 ? 46d + i % 4 * 7 : 8d + i * 13 % 40).ToArray(),
+            };
+            volumes = new List<(string, string, long, long)>
+            {
+                ("Windows (C:)", "NTFS", 263_000_000_000, 512_000_000_000), ("Data (D:)", "NTFS", 1_310_000_000_000, 2_000_000_000_000),
+            };
+            Tabs.Tag = device.Name;
             Tabs.SelectedIndex = tab;
+            ShowDevice();
             CpuText.Text = "18%"; SetBar(CpuBar, 18);
             MemoryText.Text = "63%"; SetBar(MemoryBar, 63); MemoryNote.Text = "10.1 GB of 16.0 GB";
             DiskText.Text = "50%"; SetBar(DiskBar, 50); DiskNote.Text = "245.0 GB free";
