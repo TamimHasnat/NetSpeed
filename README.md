@@ -1,2 +1,78 @@
-# NetSpeed
-Internet speed, system monitor and a careful temp file cleaner for macOS and Windows. Lightweight and open source.
+<p align="center"><img src="docs/icon.png" width="120" alt="NetSpeed icon"></p>
+<h1 align="center">NetSpeed</h1>
+<p align="center">Internet speed where you can see it, and a light system monitor with a careful cleaner. For macOS and Windows.</p>
+
+## Download
+
+| System | Download | Needs |
+|---|---|---|
+| macOS | [NetSpeed-macOS.zip](https://github.com/TamimHasnat/NetSpeed/releases/latest/download/NetSpeed-macOS.zip) | macOS 15 or later, Apple silicon or Intel |
+| Windows | [NetSpeed-Windows.zip](https://github.com/TamimHasnat/NetSpeed/releases/latest/download/NetSpeed-Windows.zip) | Windows 10 or 11 |
+
+**First launch on macOS.** Unzip and move NetSpeed to Applications. The app isn't notarized by Apple, so macOS
+blocks it the first time: open it once, then go to System Settings, Privacy & Security, and choose **Open Anyway**.
+
+**First launch on Windows.** Unzip anywhere and run `NetSpeed.exe`. The app isn't code signed, so SmartScreen may
+warn you: choose **More info**, then **Run anyway**.
+
+If you'd rather not trust a download, build it yourself from this source.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Overview](docs/mac-overview.png) | ![Light mode](docs/mac-light.png) |
+| ![GPU](docs/mac-gpu.png) | ![Cleaner](docs/mac-cleaner.png) |
+
+### Windows
+
+| | |
+|---|---|
+| ![Windows overview](docs/windows-overview.png) | ![Windows cleaner](docs/windows-cleaner.png) |
+
+Screenshots use sample apps and addresses.
+
+## What it does
+
+| | macOS | Windows |
+|---|---|---|
+| Live speed | Menu bar | Floating widget and tray |
+| Choose what the bar shows (speed, CPU, memory, GPU, storage) | Yes, plus country flag | Yes |
+| Processor, memory, storage | Yes | Yes |
+| Device IP, router, public IP, country | Yes | Yes |
+| Speed test | Apple's `networkQuality` | Cloudflare |
+| GPU page | Device, renderer, tiler, memory, displays | 3D load and dedicated memory |
+| Close or force quit apps | Yes | Yes |
+| Temporary file cleaner | Caches, temp files, old logs | Temp folders, crash dumps |
+| Free up memory | Empties the file cache (`purge`) | Trims idle working sets |
+| Light and dark, open at login | Yes | Yes |
+
+## The cleaner is cautious on purpose
+
+- It only looks in temporary and cache folders. Documents, downloads, photos and settings are never scanned.
+- Only files that haven't changed for a number of days (you choose) are listed.
+- Files in use are skipped. On macOS, running apps' folders and Apple's own caches are skipped too.
+- Nothing is removed until you press Clean, and removed files go to the Trash or Recycle Bin.
+
+"Free up memory" never closes an app. Don't expect it to make a computer faster; modern systems manage memory well.
+
+## Privacy
+
+No analytics, no accounts. The only network requests are:
+
+- `cloudflare.com/cdn-cgi/trace` for your public IP and country (can be turned off in Settings)
+- the speed test, only when you start it. It can transfer hundreds of MB or more.
+
+## Build it yourself
+
+```sh
+# macOS (needs: xcode-select --install)
+./mac/Scripts/build.sh install
+
+# Windows (needs the .NET SDK)
+dotnet build windows/NetSpeed.csproj -c Release
+```
+
+## License
+
+MIT
