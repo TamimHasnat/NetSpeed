@@ -24,7 +24,7 @@ jobs:
           name: windows
           path: dist/*
   mac:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Build
