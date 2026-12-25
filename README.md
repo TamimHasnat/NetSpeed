@@ -21,9 +21,10 @@ If you'd rather not trust a download, build it yourself from this source.
 
 | | |
 |---|---|
-| ![Overview](docs/mac-overview.png) | ![Screen time](docs/mac-screentime.png) |
+| ![Menu bar panel](docs/mac-menu.png) | ![Full view](docs/mac-overview.png) |
+| ![Screen time](docs/mac-screentime.png) | ![Light mode](docs/mac-light.png) |
 | ![Cleaner](docs/mac-cleaner.png) | ![Settings](docs/mac-settings.png) |
-| ![GPU](docs/mac-gpu.png) | ![Light mode](docs/mac-light.png) |
+| ![GPU](docs/mac-gpu.png) | |
 
 ### Windows
 
@@ -39,6 +40,7 @@ Screenshots use sample apps and addresses.
 | | macOS | Windows |
 |---|---|---|
 | Live speed | Menu bar | Floating widget and tray |
+| Quick look and menu | Click for a compact panel, right-click for a menu | Double-click the widget for the dashboard, right-click for a menu |
 | Choose what the bar shows (speed, CPU, memory, GPU, storage) | Yes, plus country flag | Yes |
 | Processor, memory, storage | Yes | Yes |
 | Device IP, router, public IP, country | Yes | Yes |
