@@ -9,28 +9,29 @@
     <TabItem Header="Overview" Tag="&#xE80F;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
+          <TextBlock x:Name="LoadingText" Style="{StaticResource Muted}" Margin="0,0,0,8" Text="Reading your PC..."/>
           <Border Style="{StaticResource Panel}">
             <UniformGrid Columns="4">
               <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="Processor" Style="{StaticResource Muted}"/>
-                <TextBlock x:Name="CpuText" Style="{StaticResource Big}"/>
+                <TextBlock x:Name="CpuText" Style="{StaticResource Big}" Text="..."/>
                 <ProgressBar x:Name="CpuBar"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="Memory" Style="{StaticResource Muted}"/>
-                <TextBlock x:Name="MemoryText" Style="{StaticResource Big}"/>
+                <TextBlock x:Name="MemoryText" Style="{StaticResource Big}" Text="..."/>
                 <ProgressBar x:Name="MemoryBar"/>
                 <TextBlock x:Name="MemoryNote" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
               </StackPanel>
               <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="Storage" Style="{StaticResource Muted}"/>
-                <TextBlock x:Name="DiskText" Style="{StaticResource Big}"/>
+                <TextBlock x:Name="DiskText" Style="{StaticResource Big}" Text="..."/>
                 <ProgressBar x:Name="DiskBar"/>
                 <TextBlock x:Name="DiskNote" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
               </StackPanel>
               <StackPanel>
                 <TextBlock Text="Internet" Style="{StaticResource Muted}"/>
-                <TextBlock x:Name="DownText" Style="{StaticResource Big}"/>
+                <TextBlock x:Name="DownText" Style="{StaticResource Big}" Text="..."/>
                 <TextBlock x:Name="UpText" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
                 <TextBlock x:Name="TotalText" Style="{StaticResource Muted}"/>
               </StackPanel>
@@ -49,11 +50,11 @@
                   <TextBlock Grid.Row="2" Text="Router" Style="{StaticResource Muted}"/>
                   <TextBlock Grid.Row="3" Text="Public IP" Style="{StaticResource Muted}"/>
                   <TextBlock Grid.Row="4" Text="Country" Style="{StaticResource Muted}"/>
-                  <TextBlock x:Name="KindText" Grid.Column="1" HorizontalAlignment="Right"/>
-                  <TextBlock x:Name="DeviceText" Grid.Column="1" Grid.Row="1" HorizontalAlignment="Right"/>
-                  <TextBlock x:Name="RouterText" Grid.Column="1" Grid.Row="2" HorizontalAlignment="Right"/>
-                  <TextBlock x:Name="PublicText" Grid.Column="1" Grid.Row="3" HorizontalAlignment="Right"/>
-                  <TextBlock x:Name="CountryText" Grid.Column="1" Grid.Row="4" HorizontalAlignment="Right"/>
+                  <TextBlock x:Name="KindText" Text="..." Grid.Column="1" HorizontalAlignment="Right"/>
+                  <TextBlock x:Name="DeviceText" Text="..." Grid.Column="1" Grid.Row="1" HorizontalAlignment="Right"/>
+                  <TextBlock x:Name="RouterText" Text="..." Grid.Column="1" Grid.Row="2" HorizontalAlignment="Right"/>
+                  <TextBlock x:Name="PublicText" Text="..." Grid.Column="1" Grid.Row="3" HorizontalAlignment="Right"/>
+                  <TextBlock x:Name="CountryText" Text="..." Grid.Column="1" Grid.Row="4" HorizontalAlignment="Right"/>
                 </Grid>
               </Border>
               <TextBlock Text="Speed test" Style="{StaticResource Heading}"/>
@@ -61,7 +62,10 @@
                 <StackPanel>
                   <TextBlock x:Name="SpeedText" Style="{StaticResource Big}" Text="-"/>
                   <TextBlock x:Name="SpeedNote" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8" Text="Takes about 16 seconds and can transfer hundreds of MB."/>
-                  <Button x:Name="SpeedButton" Content="Start test" Style="{StaticResource Primary}" HorizontalAlignment="Left" Click="OnSpeedTest"/>
+                  <StackPanel Orientation="Horizontal">
+                    <Button x:Name="SpeedButton" Content="Start test" Style="{StaticResource Primary}" Click="OnSpeedTest"/>
+                    <Button x:Name="ClearButton" Content="Clear" Margin="8,0,0,0" Visibility="Collapsed" Click="OnClearSpeed"/>
+                  </StackPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -69,7 +73,8 @@
               <TextBlock Text="Apps" Style="{StaticResource Heading}"/>
               <Border Style="{StaticResource Panel}">
                 <StackPanel>
-                  <ListBox x:Name="AppList" Height="230" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <TextBlock x:Name="NoAppsText" Style="{StaticResource Muted}" Text="Reading apps..."/>
+                  <ListBox x:Name="AppList" SelectionChanged="OnAppSelected" Height="230" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,3">
@@ -81,8 +86,8 @@
                     </ListBox.ItemTemplate>
                   </ListBox>
                   <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="Close app" Click="OnCloseApp"/>
-                    <Button Content="End task" Margin="8,0,0,0" Click="OnEndApp"/>
+                    <Button x:Name="CloseButton" Content="Close app" IsEnabled="False" Click="OnCloseApp"/>
+                    <Button x:Name="EndButton" Content="End task" Margin="8,0,0,0" IsEnabled="False" Click="OnEndApp"/>
                   </StackPanel>
                 </StackPanel>
               </Border>

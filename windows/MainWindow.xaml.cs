@@ -27,6 +27,8 @@ namespace NetSpeed
         private bool busy;
         public bool Quitting;
         public string Tooltip = "NetSpeed";
+        public event Action HiddenToTray;
+        private Task gpuTask = Task.CompletedTask;
 
         public MainWindow()
         {
@@ -38,6 +40,8 @@ namespace NetSpeed
             device.ReadCores();
             Tabs.Tag = device.Name;
             timer.Tick += async (s, e) => await Tick();
+            // Fill the page as soon as the window appears, without waiting for the next update.
+            IsVisibleChanged += async (s, e) => { appsNeeded = IsVisible; if (IsVisible && timer.IsEnabled) await Tick(); };
         }
 
         internal void SetWidgetMenu(ContextMenu menu) => widget.ContextMenu = menu;
@@ -63,19 +67,26 @@ namespace NetSpeed
         {
             if (busy) return;
             busy = true;
-            if (Settings.Get("screenTime", true)) screen.Record(Math.Max(1, Settings.Get("interval", 2)) * 2 + 5);
-            bool bits = Settings.Get("bits", false), needGpu = IsVisible || Settings.Get("barGpu", false);
-            var apps = await Task.Run(() =>
+            try
             {
-                readings.Tick();
-                if (needGpu) gpu.Tick();
-                if (IsAppsNeeded) { device.ReadLoads(); volumes = Device.Volumes(); }
-                if (IsAppsNeeded) network = Readings.LocalNetwork();
-                return IsAppsNeeded ? Readings.Apps() : null;
-            });
-            gpuHistory.Enqueue(gpu.Usage); gpuHistory.Dequeue();
-            Show(apps, bits);
-            busy = false;
+                if (Settings.Get("screenTime", true)) screen.Record(Math.Max(1, Settings.Get("interval", 2)) * 2 + 5);
+                bool bits = Settings.Get("bits", false), wanted = IsAppsNeeded;
+                // The first GPU reading can take seconds, so it runs on its own and never holds up the rest.
+                if ((IsVisible || Settings.Get("barGpu", false)) && gpuTask.IsCompleted) gpuTask = Task.Run(() => gpu.Tick());
+                var apps = await Task.Run(() =>
+                {
+                    readings.Tick();
+                    if (!wanted) return null;
+                    device.ReadLoads();
+                    volumes = Device.Volumes();
+                    network = Readings.LocalNetwork();
+                    return Readings.Apps();
+                });
+                gpuHistory.Enqueue(gpu.Usage); gpuHistory.Dequeue();
+                Show(apps, bits);
+            }
+            catch (Exception error) { Log.Write(error); LoadingText.Text = "Some readings failed. NetSpeed will try again."; LoadingText.Visibility = Visibility.Visible; }
+            finally { busy = false; }
             if (IsVisible && (DateTime.Now - lookedUp).TotalMinutes > 10) await LookUp();
         }
 
@@ -84,7 +95,6 @@ namespace NetSpeed
 
         private void Show(List<AppUsage> apps, bool bits)
         {
-            appsNeeded = IsVisible;
             double memory = readings.MemoryTotal > 0 ? 100 * readings.MemoryUsed / readings.MemoryTotal : 0;
             double disk = readings.DiskTotal > 0 ? 100 * (1 - readings.DiskFree / readings.DiskTotal) : 0;
             string down = Format.Speed(readings.Download, bits), up = Format.Speed(readings.Upload, bits);
@@ -113,6 +123,9 @@ namespace NetSpeed
                 int selected = (AppList.SelectedItem as AppUsage)?.Id ?? -1;
                 AppList.ItemsSource = apps;
                 AppList.SelectedItem = apps.FirstOrDefault(a => a.Id == selected);
+                NoAppsText.Visibility = apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                NoAppsText.Text = "No open apps to show.";
+                LoadingText.Visibility = Visibility.Collapsed;
             }
             GpuName.Text = gpu.Name;
             GpuText.Text = gpu.Usage.ToString("0") + "%"; SetBar(GpuBar, gpu.Usage);
@@ -209,6 +222,7 @@ namespace NetSpeed
         {
             lookedUp = DateTime.Now;
             if (!Settings.Get("publicIp", true)) { PublicText.Text = "Turned off"; CountryText.Text = "-"; return; }
+            PublicText.Text = "Looking up...";
             try
             {
                 var address = await Readings.PublicAddress();
@@ -230,17 +244,31 @@ namespace NetSpeed
             if (speedTest != null) { speedTest.Cancel(); return; }
             speedTest = new CancellationTokenSource();
             SpeedButton.Content = "Cancel";
+            ClearButton.Visibility = Visibility.Collapsed;
             try
             {
                 var result = await Readings.SpeedTest(text => SpeedNote.Text = text, speedTest.Token);
                 SpeedText.Text = "↓ " + result.down.ToString("0") + "   ↑ " + result.up.ToString("0") + " Mbps";
                 SpeedNote.Text = "Tested " + DateTime.Now.ToShortTimeString() + " against Cloudflare.";
+                ClearButton.Visibility = Visibility.Visible;
             }
             catch (OperationCanceledException) { SpeedNote.Text = "Cancelled."; }
-            catch (Exception) { SpeedNote.Text = "Speed test failed. Check your connection and try again."; }
+            catch (Exception) { SpeedNote.Text = "Speed test failed. Check your connection and try again."; ClearButton.Visibility = Visibility.Visible; }
             speedTest = null;
             SpeedButton.Content = "Start test";
         }
+
+        private void OnClearSpeed(object sender, RoutedEventArgs e)
+        {
+            SpeedText.Text = "-";
+            SpeedNote.Text = SpeedHint;
+            ClearButton.Visibility = Visibility.Collapsed;
+        }
+
+        private const string SpeedHint = "Takes about 16 seconds and can transfer hundreds of MB.";
+
+        private void OnAppSelected(object sender, SelectionChangedEventArgs e) =>
+            CloseButton.IsEnabled = EndButton.IsEnabled = AppList.SelectedItem != null;
 
         private Process Selected()
         {
@@ -394,7 +422,8 @@ namespace NetSpeed
             DownText.Text = "719 KB/s"; UpText.Text = "44 KB/s up"; TotalText.Text = "1.20 GB down since start";
             KindText.Text = "Ethernet"; DeviceText.Text = "192.168.1.20"; RouterText.Text = "192.168.1.1";
             PublicText.Text = "203.0.113.42"; CountryText.Text = "Bangladesh (BD)";
-            SpeedText.Text = "↓ 201   ↑ 71 Mbps"; SpeedNote.Text = "Sample result.";
+            SpeedText.Text = "↓ 201   ↑ 71 Mbps"; SpeedNote.Text = "Sample result."; ClearButton.Visibility = Visibility.Visible;
+            LoadingText.Visibility = NoAppsText.Visibility = Visibility.Collapsed;
             AppList.ItemsSource = new List<AppUsage>
             {
                 new AppUsage { Name = "Web browser", Bytes = 6871947674 }, new AppUsage { Name = "Code editor", Bytes = 2254857830 },
@@ -417,7 +446,7 @@ namespace NetSpeed
         protected override void OnClosing(CancelEventArgs e)
         {
             // Closing the window keeps NetSpeed in the tray.
-            if (!Quitting) { e.Cancel = true; Hide(); }
+            if (!Quitting) { e.Cancel = true; Hide(); HiddenToTray?.Invoke(); }
             base.OnClosing(e);
         }
     }

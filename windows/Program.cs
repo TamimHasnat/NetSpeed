@@ -42,6 +42,24 @@ namespace NetSpeed
         public void Subscribe(Action open) => Open += open;
     }
 
+    /// <summary>Problems are noted in %AppData%\NetSpeed\error.log instead of closing the app.</summary>
+    internal static class Log
+    {
+        public static void Write(Exception error)
+        {
+            try
+            {
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NetSpeed");
+                Directory.CreateDirectory(folder);
+                var file = Path.Combine(folder, "error.log");
+                if (File.Exists(file) && new FileInfo(file).Length > 200000) File.Delete(file);
+                File.AppendAllText(file, DateTime.Now.ToString("s") + " " + error + Environment.NewLine);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     internal static class Program
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
@@ -50,6 +68,10 @@ namespace NetSpeed
         private static void Main(string[] args)
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // Without this, work awaited before app.Run() resumes on a background thread, and touching the window from
+            // there ends the app.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            app.DispatcherUnhandledException += (s, e) => { Log.Write(e.Exception); e.Handled = true; };
             app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("/NetSpeed;component/Theme.xaml", UriKind.Relative)));
             Theme.Apply();
 
@@ -107,8 +129,16 @@ namespace NetSpeed
                 tooltip.Tick += (s, e) => tray.Text = window.Tooltip.Length > 63 ? window.Tooltip.Substring(0, 63) : window.Tooltip;
                 tooltip.Start();
 
-                window.Start();
+                // Closing the window only hides it, so say where the app went, once.
+                window.HiddenToTray += () =>
+                {
+                    if (Settings.Get("trayHint", false)) return;
+                    Settings.Set("trayHint", true);
+                    tray.ShowBalloonTip(6000, "NetSpeed is still running", "Click its tray icon to open it again, or right-click to quit.", Forms.ToolTipIcon.Info);
+                };
+
                 Open();
+                window.Start();
                 app.Exit += (s, e) => { window.Save(); tray.Dispose(); };
                 app.Run();
             }
