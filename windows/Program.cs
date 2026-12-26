@@ -16,10 +16,13 @@ namespace NetSpeed
     internal sealed class Widget : Window
     {
         private readonly TextBlock label = new TextBlock { FontSize = 12, Text = "NetSpeed" };
+        private double homeX, homeY;   // where you put it; it moves off that spot only when it wouldn't fit on screen
         public event Action Open;
 
         public Widget()
         {
+            Title = "NetSpeed widget"; ResizeMode = ResizeMode.NoResize;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(label, "WidgetText");
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight;
             Cursor = Cursors.Hand;
@@ -28,18 +31,36 @@ namespace NetSpeed
             face.SetResourceReference(Border.BackgroundProperty, "Surface");
             face.SetResourceReference(Border.BorderBrushProperty, "Line");
             Content = face;
-            Left = Settings.Get("widgetX", (int)SystemParameters.WorkArea.Right - 210);
-            Top = Settings.Get("widgetY", (int)SystemParameters.WorkArea.Bottom - 34);
+            Left = homeX = Settings.Get("widgetX", (int)SystemParameters.WorkArea.Right - 210);
+            Top = homeY = Settings.Get("widgetY", (int)SystemParameters.WorkArea.Bottom - 34);
+            SizeChanged += (s, e) => Fit();
             MouseLeftButtonDown += (s, e) =>
             {
                 if (e.ClickCount == 2) { Open?.Invoke(); return; }
                 DragMove();
+                homeX = Left; homeY = Top;
                 Settings.Set("widgetX", (int)Left); Settings.Set("widgetY", (int)Top);
+                Fit();
             };
         }
 
         public string Text { set => label.Text = value; }
         public void Subscribe(Action open) => Open += open;
+
+        /// <summary>The widget grows as readings are added or get longer, so pull it back from the screen's edges.</summary>
+        private void Fit()
+        {
+            var target = PresentationSource.FromVisual(this)?.CompositionTarget;
+            if (target == null || ActualWidth <= 0) return;
+            var pixel = target.TransformToDevice.Transform(new Point(homeX, homeY));
+            var screen = Forms.Screen.FromPoint(new Drawing.Point((int)pixel.X + 1, (int)pixel.Y + 1));
+            // Stay above the taskbar, unless you dragged the widget onto it.
+            var area = pixel.Y < screen.WorkingArea.Bottom ? screen.WorkingArea : screen.Bounds;
+            var start = target.TransformFromDevice.Transform(new Point(area.Left, area.Top));
+            var end = target.TransformFromDevice.Transform(new Point(area.Right, area.Bottom));
+            Left = Math.Max(start.X, Math.Min(homeX, end.X - ActualWidth));
+            Top = Math.Max(start.Y, Math.Min(homeY, end.Y - ActualHeight));
+        }
     }
 
     /// <summary>Problems are noted in %AppData%\NetSpeed\error.log instead of closing the app.</summary>

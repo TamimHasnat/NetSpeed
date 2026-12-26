@@ -99,14 +99,7 @@ namespace NetSpeed
             double disk = readings.DiskTotal > 0 ? 100 * (1 - readings.DiskFree / readings.DiskTotal) : 0;
             string down = Format.Speed(readings.Download, bits), up = Format.Speed(readings.Upload, bits);
 
-            var parts = new List<string>();
-            if (Settings.Get("barDown", true)) parts.Add("↓ " + down);
-            if (Settings.Get("barUp", true)) parts.Add("↑ " + up);
-            if (Settings.Get("barCpu", false)) parts.Add("CPU " + readings.Cpu.ToString("0") + "%");
-            if (Settings.Get("barMemory", false)) parts.Add("MEM " + memory.ToString("0") + "%");
-            if (Settings.Get("barGpu", false)) parts.Add("GPU " + gpu.Usage.ToString("0") + "%");
-            if (Settings.Get("barDisk", false)) parts.Add("Free " + Format.Size(readings.DiskFree));
-            widget.Text = parts.Count > 0 ? string.Join("   ", parts) : "NetSpeed";
+            ShowWidget(bits);
             Tooltip = "Down " + down + ", up " + up;
 
             if (!IsVisible) return;
@@ -133,6 +126,23 @@ namespace NetSpeed
             DrawChart();
             ShowScreenTime();
             ShowDevice();
+        }
+
+        private void ShowWidget(bool bits)
+        {
+            double memory = readings.MemoryTotal > 0 ? 100 * readings.MemoryUsed / readings.MemoryTotal : 0;
+            var parts = new List<string>();
+            if (Settings.Get("barDown", true)) parts.Add("↓ " + Format.Speed(readings.Download, bits));
+            if (Settings.Get("barUp", true)) parts.Add("↑ " + Format.Speed(readings.Upload, bits));
+            if (Settings.Get("barCpu", false)) parts.Add("CPU " + readings.Cpu.ToString("0") + "%");
+            if (Settings.Get("barMemory", false)) parts.Add("MEM " + memory.ToString("0") + "%");
+            if (Settings.Get("barGpu", false)) parts.Add("GPU " + gpu.Usage.ToString("0") + "%");
+            if (Settings.Get("barDisk", false)) parts.Add("Free " + Format.Size(readings.DiskFree));
+            // More than three readings go on two lines, so the widget stays small and all of them show.
+            int first = parts.Count > 3 ? (parts.Count + 1) / 2 : parts.Count;
+            var text = string.Join("   ", parts.Take(first));
+            if (first < parts.Count) text += Environment.NewLine + string.Join("   ", parts.Skip(first));
+            widget.Text = parts.Count > 0 ? text : "NetSpeed";
         }
 
         private void ShowScreenTime()
@@ -348,13 +358,14 @@ namespace NetSpeed
 
             var bar = Section(SettingsRight, "Speed widget");
             Option(bar, "Show the floating speed widget", "widget", true, Restart);
-            Option(bar, "Download speed", "barDown", true);
-            Option(bar, "Upload speed", "barUp", true);
-            Option(bar, "Processor", "barCpu", false);
-            Option(bar, "Memory", "barMemory", false);
-            Option(bar, "GPU", "barGpu", false);
-            Option(bar, "Free storage", "barDisk", false);
-            Option(bar, "Show speeds in bits (Kb/s)", "bits", false);
+            Action redraw = () => ShowWidget(Settings.Get("bits", false));   // show a change at once
+            Option(bar, "Download speed", "barDown", true, redraw);
+            Option(bar, "Upload speed", "barUp", true, redraw);
+            Option(bar, "Processor", "barCpu", false, redraw);
+            Option(bar, "Memory", "barMemory", false, redraw);
+            Option(bar, "GPU", "barGpu", false, redraw);
+            Option(bar, "Free storage", "barDisk", false, redraw);
+            Option(bar, "Show speeds in bits (Kb/s)", "bits", false, redraw);
         }
 
         private StackPanel Section(Panel column, string title)
