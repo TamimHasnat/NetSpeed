@@ -1,6 +1,12 @@
 # Starts the real app, waits, and checks that it is still running and that the Overview page has data.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
+# Every widget reading switched on, with the widget parked against the right edge: all of it must stay on screen.
+Add-Type -AssemblyName System.Windows.Forms
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+New-Item -ItemType Directory -Force "$env:APPDATA/NetSpeed" | Out-Null
+Set-Content "$env:APPDATA/NetSpeed/settings.txt" @('barCpu=1', 'barMemory=1', 'barGpu=1', 'barDisk=1', "widgetX=$($screen.Right - 60)", 'widgetY=200')
+
 $app = Start-Process "$PWD/out/NetSpeed.exe" -PassThru
 Start-Sleep -Seconds 30
 
@@ -22,6 +28,18 @@ if (-not $failed) {
         $lines += "$id = '$value'"
         if (-not $value -or $value -eq '...') { $failed = $true }
     }
+    $widget = $null
+    foreach ($window in $windows) { if ($window.Current.Name -eq 'NetSpeed widget') { $widget = $window } }
+    if ($widget) {
+        $byId = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'WidgetText')
+        $label = $widget.FindFirst('Descendants', $byId)
+        $box = $widget.Current.BoundingRectangle
+        $text = if ($label) { $label.Current.Name } else { '' }
+        $lines += "widget '$($text -replace '\r?\n', ' / ')' at $($box.Left)..$($box.Right) of $($screen.Width)"
+        if ($box.Right -gt $screen.Right -or $text -notmatch 'CPU' -or $text -notmatch 'GPU' -or $text -notmatch 'Free') { $failed = $true }
+        if ($label -and $label.Current.BoundingRectangle.Right -gt $box.Right) { $failed = $true }
+    } else { $lines += 'widget window not found'; $failed = $true }
     # Open every page once: none of them may end the app or log a problem.
     $isPage = New-Object System.Windows.Automation.PropertyCondition(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
