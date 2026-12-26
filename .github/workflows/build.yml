@@ -16,6 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: dotnet build windows/NetSpeed.csproj -c Release -o out
+      - name: Start the app and check that data appears
+        shell: powershell
+        run: ./windows/Tests/smoke.ps1
       - name: Package
         shell: pwsh
         run: |
