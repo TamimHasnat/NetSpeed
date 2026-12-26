@@ -332,6 +332,9 @@ struct Dashboard: View {
         VStack(spacing: 6) {
             SectionTitle(title: "Speed test") {
                 if model.testStarted == nil {
+                    if model.speedResult != nil || model.testError != nil {
+                        Button("Clear") { model.clearSpeedTest() }.buttonStyle(.push)
+                    }
                     Button(model.speedResult == nil ? "Start test" : "Test again") { model.startSpeedTest() }.buttonStyle(.primary)
                 } else {
                     Button("Cancel") { model.cancelSpeedTest() }.buttonStyle(.push)
@@ -474,9 +477,9 @@ struct Dashboard: View {
             Text(String(format: "%.1f%%", usage.cpu)).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(width: 48, alignment: .trailing)
             Text(gigabytes(usage.memory)).frame(width: 56, alignment: .trailing)
             if confirming.value == usage.id {
-                Button("Confirm") { usage.app?.terminate(); confirming.value = nil }.buttonStyle(.destroy).frame(width: 58, alignment: .trailing)
+                Button("Confirm") { usage.app?.terminate(); confirming.value = nil }.buttonStyle(.destroy).fixedSize().frame(width: 72, alignment: .trailing)
             } else {
-                Button("Quit") { confirming.value = usage.id }.buttonStyle(.push).frame(width: 58, alignment: .trailing)
+                Button("Quit") { confirming.value = usage.id }.buttonStyle(.push).fixedSize().frame(width: 72, alignment: .trailing)
             }
         }
         .font(.system(size: 12))

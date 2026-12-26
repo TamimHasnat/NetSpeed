@@ -211,6 +211,12 @@ final class Model: ObservableObject {
         }
     }
 
+    /// Forgets the last result, so the card is empty again.
+    func clearSpeedTest() {
+        speedResult = nil
+        testError = nil
+    }
+
     func cancelSpeedTest() {
         speedTest?.terminate()
         speedTest = nil
