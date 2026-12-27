@@ -11,6 +11,8 @@ enum Updater {
 
     static var build: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
 
+    static func name(_ build: Int) -> String { "1.0.\(build)" }
+
     /// `asked` means you chose to check, so "up to date" and problems are reported too.
     static func check(asked: Bool) async {
         guard !working else { return }
@@ -26,11 +28,11 @@ enum Updater {
             }
             guard let latest = info["build"].flatMap(Int.init), let fingerprint = info["mac"] else { throw Problem("The release list couldn't be read.") }
             if latest <= build {
-                if asked { show("NetSpeed is up to date", "You have build \(build).") }
+                if asked { show("NetSpeed is up to date", "You have version \(name(build)).") }
                 return
             }
             if !asked && latest == declined { return }
-            agreed = show("A new NetSpeed is available", "Build \(latest) is ready; you have build \(build). NetSpeed will restart.", "Update", "Later")
+            agreed = show("A new NetSpeed is available", "Version \(name(latest)) is ready; you have \(name(build)). NetSpeed will restart.", "Update", "Later")
             guard agreed else { declined = latest; return }
             try await install(fingerprint)
         } catch {

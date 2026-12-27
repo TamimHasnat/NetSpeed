@@ -38,7 +38,7 @@ struct SettingsPage: View {
                     row("Check for updates automatically", $autoUpdate)
                     Divided()
                     HStack {
-                        Text("Build \(Updater.build)")
+                        Text("Version \(Updater.name(Updater.build))")
                         Spacer()
                         Button("Check now") { Task { @MainActor in await Updater.check(asked: true) } }.controlSize(.small).pointerStyle(.link)
                     }

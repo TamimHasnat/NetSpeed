@@ -204,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             for (index, line) in speeds.enumerated() {
                 let y: CGFloat = speeds.count == 1 ? 5.5 : index == 0 ? 10.5 : 0.5
                 NSAttributedString(string: line.arrow, attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .heavy),
-                                                                    .foregroundColor: line.color]).draw(at: NSPoint(x: left + 1, y: y - 0.5))
+                                                                    .foregroundColor: NSColor.labelColor]).draw(at: NSPoint(x: left + 1, y: y - 0.5))
                 let string = text(line.value, size: 9)
                 string.draw(at: NSPoint(x: size.width - string.size().width, y: y))
             }
