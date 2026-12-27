@@ -5,6 +5,7 @@
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="12"
         Background="{DynamicResource Back}" Foreground="{DynamicResource Text}">
 
+  <Grid>
   <TabControl x:Name="Tabs" SelectionChanged="OnPage" Margin="14" Background="Transparent" BorderThickness="0">
     <TabItem Header="Overview" Tag="&#xE80F;">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -206,4 +207,7 @@
       </ScrollViewer>
     </TabItem>
   </TabControl>
+    <!-- At the foot of the sidebar: the version, and the way to a newer one. -->
+    <Button x:Name="UpdateButton" Click="OnUpdate" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="163" Margin="14,0,0,14"/>
+  </Grid>
 </Window>

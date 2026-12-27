@@ -40,6 +40,7 @@ namespace NetSpeed
             SourceInitialized += (sender, args) => Theme.TitleBar(this);
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += (sender, args) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply()));
             BuildSettings();
+            UpdateButton.Content = "Check for updates (1.0." + Updater.Build + ")";
             device.ReadCores();
             Tabs.Tag = device.Name;
             timer.Tick += async (s, e) => await Tick();
@@ -343,6 +344,8 @@ namespace NetSpeed
 
         // ---- Updates ----
 
+        private async void OnUpdate(object sender, RoutedEventArgs e) => await CheckForUpdates(true);
+
         /// <summary>"asked" means you chose to check, so "up to date" and problems are reported too.</summary>
         internal async Task CheckForUpdates(bool asked)
         {
@@ -352,6 +355,7 @@ namespace NetSpeed
             try
             {
                 var latest = await Updater.Latest();
+                UpdateButton.Content = latest.build > Updater.Build ? "Update to 1.0." + latest.build : "Check for updates (1.0." + Updater.Build + ")";
                 if (latest.build <= Updater.Build) { if (asked) Tell("NetSpeed is up to date. You have version 1.0." + Updater.Build + "."); return; }
                 if (!asked && latest.build == declined) return;
                 Show(); Activate();
@@ -384,17 +388,12 @@ namespace NetSpeed
             general.Children.Add(start);
             Choice(general, "Appearance", "appearance", 0, new[] { 0, 1, 2 }, v => v == 0 ? "Match Windows" : v == 1 ? "Light" : "Dark", () => Theme.Apply());
             Choice(general, "Update every", "interval", 2, new[] { 1, 2, 3, 5, 10 }, v => v + " s", Restart);
+            Option(general, "Check for updates automatically", "autoUpdate", true);
 
             var privacy = Section(SettingsLeft, "Cleaner and privacy");
             Choice(privacy, "Only remove files older than", "cleanerAge", 3, new[] { 1, 3, 7, 30 }, v => v + " days", null);
             Option(privacy, "Count screen time (stays on this PC)", "screenTime", true);
             Option(privacy, "Show public IP and country (asks cloudflare.com)", "publicIp", true, () => lookedUp = DateTime.MinValue);
-
-            var updates = Section(SettingsLeft, "Updates");
-            Option(updates, "Check for updates automatically", "autoUpdate", true);
-            var check = new Button { Content = "Check now (version 1.0." + Updater.Build + ")", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
-            check.Click += async (s, e) => await CheckForUpdates(true);
-            updates.Children.Add(check);
 
             var bar = Section(SettingsRight, "Speed widget");
             Option(bar, "Show the floating speed widget", "widget", true, Restart);
