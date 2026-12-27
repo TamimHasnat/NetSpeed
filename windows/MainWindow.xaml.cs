@@ -352,10 +352,10 @@ namespace NetSpeed
             try
             {
                 var latest = await Updater.Latest();
-                if (latest.build <= Updater.Build) { if (asked) Tell("NetSpeed is up to date. You have build " + Updater.Build + "."); return; }
+                if (latest.build <= Updater.Build) { if (asked) Tell("NetSpeed is up to date. You have version 1.0." + Updater.Build + "."); return; }
                 if (!asked && latest.build == declined) return;
                 Show(); Activate();
-                agreed = Theme.Ask(this, "A new NetSpeed is available: build " + latest.build + ". NetSpeed will restart.", "Update");
+                agreed = Theme.Ask(this, "NetSpeed 1.0." + latest.build + " is available. NetSpeed will restart.", "Update");
                 if (!agreed) { declined = latest.build; return; }
                 await Updater.Install(latest.fingerprint);
                 RestartRequested?.Invoke();
@@ -392,7 +392,7 @@ namespace NetSpeed
 
             var updates = Section(SettingsLeft, "Updates");
             Option(updates, "Check for updates automatically", "autoUpdate", true);
-            var check = new Button { Content = "Check now (build " + Updater.Build + ")", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
+            var check = new Button { Content = "Check now (version 1.0." + Updater.Build + ")", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
             check.Click += async (s, e) => await CheckForUpdates(true);
             updates.Children.Add(check);
 
