@@ -40,7 +40,8 @@ namespace NetSpeed
             SourceInitialized += (sender, args) => Theme.TitleBar(this);
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += (sender, args) => Dispatcher.BeginInvoke(new Action(() => Theme.Apply()));
             BuildSettings();
-            UpdateButton.Content = "Check for updates (1.0." + Updater.Build + ")";
+            VersionText.Text = "Version 1.0." + Updater.Build;
+            UpdateButton.Content = "Check for updates";
             device.ReadCores();
             Tabs.Tag = device.Name;
             timer.Tick += async (s, e) => await Tick();
@@ -355,7 +356,7 @@ namespace NetSpeed
             try
             {
                 var latest = await Updater.Latest();
-                UpdateButton.Content = latest.build > Updater.Build ? "Update to 1.0." + latest.build : "Check for updates (1.0." + Updater.Build + ")";
+                UpdateButton.Content = latest.build > Updater.Build ? "Update to 1.0." + latest.build : "Check for updates";
                 if (latest.build <= Updater.Build) { if (asked) Tell("NetSpeed is up to date. You have version 1.0." + Updater.Build + "."); return; }
                 if (!asked && latest.build == declined) return;
                 Show(); Activate();
