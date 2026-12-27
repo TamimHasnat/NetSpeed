@@ -20,6 +20,8 @@ done
 lipo -create build/NetSpeed-arm64 build/NetSpeed-x86_64 -output "$app/Contents/MacOS/NetSpeed"
 rm build/NetSpeed-arm64 build/NetSpeed-x86_64
 cp Scripts/Info.plist "$app/Contents/Info.plist"
+# GitHub numbers each build; the app compares that number to know when there is a newer one.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER:-0}" "$app/Contents/Info.plist"
 codesign --force -s - "$app"
 echo "Built $app"
 
