@@ -33,15 +33,8 @@ struct SettingsPage: View {
                     choice("Appearance", $appearance, [(0, "Match system"), (1, "Light"), (2, "Dark")])
                     Divided()
                     choice("Update every", $interval, [(1, "1 second"), (2, "2 seconds"), (3, "3 seconds"), (5, "5 seconds"), (10, "10 seconds")])
-                }
-                card("Updates") {
-                    row("Check for updates automatically", $autoUpdate)
                     Divided()
-                    HStack {
-                        Text("Version \(Updater.name(Updater.build))")
-                        Spacer()
-                        Button("Check now") { Task { @MainActor in await Updater.check(asked: true) } }.controlSize(.small).pointerStyle(.link)
-                    }
+                    row("Check for updates automatically", $autoUpdate)
                 }
                 card("On the Overview page") {
                     row("Network details", $showNetwork)

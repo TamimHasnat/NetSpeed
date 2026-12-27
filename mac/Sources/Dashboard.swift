@@ -18,6 +18,7 @@ struct Dashboard: View {
     @StateObject var search = Box("")
     @StateObject var confirming = Box<pid_t?>(nil)
     @StateObject var showSerial = Box(false)
+    @ObservedObject var updates = UpdateState.shared
 
     /// Sidebar order; the number is the page's id.
     private let pages = [(0, "Overview", "square.grid.2x2"), (5, "This Mac", "desktopcomputer"), (1, "Screen time", "hourglass"),
@@ -43,6 +44,11 @@ struct Dashboard: View {
                 Button("Screen time") { openPage(1) }.buttonStyle(.push)
                 Button("Cleaner") { openPage(3) }.buttonStyle(.push)
                 Spacer()
+                if updates.available == nil {
+                    Button("Check for updates", action: update).buttonStyle(.push)
+                } else {
+                    Button(updateTitle, action: update).buttonStyle(.primary)
+                }
                 Button("Quit NetSpeed") { NSApp.terminate(nil) }.buttonStyle(.push)
             }
         }
@@ -72,6 +78,12 @@ struct Dashboard: View {
         .frame(width: 945, height: 600)
     }
 
+    private var updateTitle: String {
+        updates.available.map { "Update to \(Updater.name($0))" } ?? "Check for updates"
+    }
+
+    private func update() { Task { @MainActor in await Updater.check(asked: true) } }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             VStack(alignment: .leading, spacing: 2) {
@@ -86,6 +98,9 @@ struct Dashboard: View {
                 }
             }
             Spacer()
+            SidebarRow(title: updates.available.map { "Update \(Updater.name($0))" } ?? "Check updates", symbol: "arrow.down.circle", selected: updates.available != nil, action: update)
+            Text("Version \(Updater.name(Updater.build))").font(.system(size: 11)).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.bottom, 8)
             SidebarRow(title: "Activity Monitor", symbol: "waveform.path.ecg", selected: false) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
             }

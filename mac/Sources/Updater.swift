@@ -3,15 +3,21 @@ import CryptoKit
 
 /// Updates NetSpeed from its GitHub releases. Each build there carries a number and the fingerprint of each download;
 /// a higher number than this copy's means there is something newer. Nothing is installed without asking.
+/// What the last check found, so the window and panel can offer it.
+final class UpdateState: ObservableObject {
+    static let shared = UpdateState()
+    @Published var available: Int?
+}
+
 @MainActor
 enum Updater {
     private static let release = "https://github.com/TamimHasnat/NetSpeed/releases/latest/download/"
     private static var working = false
     private static var declined = 0
 
-    static var build: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
+    nonisolated static var build: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
 
-    static func name(_ build: Int) -> String { "1.0.\(build)" }
+    nonisolated static func name(_ build: Int) -> String { "1.0.\(build)" }
 
     /// `asked` means you chose to check, so "up to date" and problems are reported too.
     static func check(asked: Bool) async {
@@ -27,6 +33,7 @@ enum Updater {
                 if parts.count == 2 { info[String(parts[0])] = String(parts[1]) }
             }
             guard let latest = info["build"].flatMap(Int.init), let fingerprint = info["mac"] else { throw Problem("The release list couldn't be read.") }
+            UpdateState.shared.available = latest > build ? latest : nil
             if latest <= build {
                 if asked { show("NetSpeed is up to date", "You have version \(name(build)).") }
                 return
