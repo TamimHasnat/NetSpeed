@@ -60,6 +60,22 @@ Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET R
 $log = "$env:APPDATA/NetSpeed/error.log"
 if (Test-Path $log) { $failed = $true; $lines += Get-Content $log -TotalCount 12 }
 
+# The updater: a copy of the app must be able to replace itself while running and start again.
+if (-not $failed) {
+    New-Item -ItemType Directory -Force "$env:TEMP/upd" | Out-Null
+    Copy-Item "$PWD/out/NetSpeed.exe*" "$env:TEMP/upd"
+    Compress-Archive -Path "$PWD/out/NetSpeed.exe*" -DestinationPath "$env:TEMP/upd/new.zip" -Force
+    Get-Process NetSpeed -ErrorAction SilentlyContinue | Stop-Process
+    Start-Sleep -Seconds 3
+    Start-Process "$env:TEMP/upd/NetSpeed.exe" -ArgumentList '--apply-update', "$env:TEMP/upd/new.zip" -Wait:$false
+    Start-Sleep -Seconds 20
+    $after = Get-Process NetSpeed -ErrorAction SilentlyContinue
+    $ok = [bool]$after -and (Test-Path "$env:TEMP/upd/NetSpeed.exe")
+    $lines += "update replaced the app and restarted it: $ok"
+    if (-not $ok) { $failed = $true }
+    $after | Stop-Process
+}
+
 # An annotation, so the result is readable on the run page without opening the log.
 Write-Output ("::notice title=Smoke test::" + (($lines | ForEach-Object { $_.TrimEnd() }) -join '%0A'))
 if ($failed) { exit 1 }
