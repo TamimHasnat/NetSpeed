@@ -362,8 +362,10 @@ namespace NetSpeed
             }
             catch (Exception error)
             {
+                // A check you didn't ask for stays quiet: being offline is not a problem worth noting.
+                if (!asked && !agreed) return;
                 Log.Write(error);
-                if (asked || agreed) Tell("Couldn't update NetSpeed. Check your connection, or download it again from GitHub.");
+                Tell("Couldn't update NetSpeed. Check your connection, or download it again from GitHub.");
             }
             finally { updating = false; }
         }
