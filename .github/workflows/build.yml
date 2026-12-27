@@ -64,12 +64,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --title "NetSpeed 1.0.0" --notes "Internet speed, system monitor and safe cleaner for macOS and Windows."
-          gh release upload v1.0.0 dist/* --clobber
-          # Last, so the app never hears of a build before its files are there.
           printf 'build=%s\nmac=%s\nwindows=%s\n' "${{ github.run_number }}" \
-            "$(sha256sum dist/NetSpeed-macOS.zip | cut -d' ' -f1)" "$(sha256sum dist/NetSpeed-Windows.zip | cut -d' ' -f1)" > version.txt
-          gh release upload v1.0.0 version.txt --clobber
+            "$(sha256sum dist/NetSpeed-macOS.zip | cut -d' ' -f1)" "$(sha256sum dist/NetSpeed-Windows.zip | cut -d' ' -f1)" > dist/version.txt
+          # One release per build. It becomes "latest" only once all its files are up.
+          version=1.0.${{ github.run_number }}
+          gh release create "v$version" dist/* --target "${{ github.sha }}" --latest --title "NetSpeed $version" \
+            --notes "Internet speed, system monitor and safe cleaner for macOS and Windows."
       - name: Keep the Windows screenshots in the repository
         run: |
           cp dist/windows-*.png docs/
