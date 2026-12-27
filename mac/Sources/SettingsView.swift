@@ -22,6 +22,7 @@ struct SettingsPage: View {
     @AppStorage(Setting.showApps) private var showApps = true
     @AppStorage(Setting.cleanerAge) private var cleanerAge = 3
     @AppStorage(Setting.screenTime) private var screenTime = true
+    @AppStorage(Setting.autoUpdate) private var autoUpdate = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -32,6 +33,15 @@ struct SettingsPage: View {
                     choice("Appearance", $appearance, [(0, "Match system"), (1, "Light"), (2, "Dark")])
                     Divided()
                     choice("Update every", $interval, [(1, "1 second"), (2, "2 seconds"), (3, "3 seconds"), (5, "5 seconds"), (10, "10 seconds")])
+                }
+                card("Updates") {
+                    row("Check for updates automatically", $autoUpdate)
+                    Divided()
+                    HStack {
+                        Text("Build \(Updater.build)")
+                        Spacer()
+                        Button("Check now") { Task { @MainActor in await Updater.check(asked: true) } }.controlSize(.small).pointerStyle(.link)
+                    }
                 }
                 card("On the Overview page") {
                     row("Network details", $showNetwork)

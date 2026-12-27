@@ -20,7 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             return self.popover.isShown || self.window?.isVisible == true
         }
         applySettings()
+        // Look for a newer build shortly after starting, then a few times a day.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.checkQuietly() }
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkQuietly() }
     }
+
+    private func checkQuietly() {
+        guard UserDefaults.standard.bool(forKey: Setting.autoUpdate) else { return }
+        Task { @MainActor in await Updater.check(asked: false) }
+    }
+
+    @objc private func checkForUpdates() { Task { @MainActor in await Updater.check(asked: true) } }
 
     func applicationWillTerminate(_ notification: Notification) { model.screen.save() }
 
@@ -77,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         add("Cleaner", #selector(openFromMenu), tag: 3)
         add("Settings…", #selector(openFromMenu), key: ",", tag: 4)
         menu.addItem(.separator())
+        add("Check for Updates…", #selector(checkForUpdates))
         add("Activity Monitor", #selector(openActivityMonitor))
         add("Open at Login", #selector(toggleLogin))
         menu.items.last?.state = model.launchesAtLogin ? .on : .off
@@ -165,9 +176,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if on(Setting.barGPU) { readouts.append(("GPU", String(format: "%.0f%%", model.gpu.device))) }
         if on(Setting.barDisk) { readouts.append(("SSD", String(format: "%.0fG", readDisk().free / 1_000_000_000))) }
         if on(Setting.barCountry), let address = model.publicAddress { readouts.append((address.countryCode, address.flag)) }
-        var speeds: [(color: NSColor, value: String)] = []
-        if on(Setting.barUpload) { speeds.append((NSColor(Color.sent), barSpeed(model.upload))) }
-        if on(Setting.barDownload) { speeds.append((NSColor(Color.received), barSpeed(model.download))) }
+        var speeds: [(arrow: String, color: NSColor, value: String)] = []
+        if on(Setting.barUpload) { speeds.append(("↑", NSColor(Color.sent), barSpeed(model.upload))) }
+        if on(Setting.barDownload) { speeds.append(("↓", NSColor(Color.received), barSpeed(model.download))) }
 
         let key = readouts.map { $0.label + $0.value }.joined() + speeds.map(\.value).joined() + button.effectiveAppearance.name.rawValue
         if key == shown { return }
@@ -192,8 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             let left = CGFloat(readouts.count) * column
             for (index, line) in speeds.enumerated() {
                 let y: CGFloat = speeds.count == 1 ? 5.5 : index == 0 ? 10.5 : 0.5
-                line.color.setFill()
-                NSBezierPath(ovalIn: NSRect(x: left + 1, y: y + 2.5, width: 6, height: 6)).fill()
+                NSAttributedString(string: line.arrow, attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .heavy),
+                                                                    .foregroundColor: line.color]).draw(at: NSPoint(x: left + 1, y: y - 0.5))
                 let string = text(line.value, size: 9)
                 string.draw(at: NSPoint(x: size.width - string.size().width, y: y))
             }

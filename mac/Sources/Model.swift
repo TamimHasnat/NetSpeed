@@ -4,14 +4,14 @@ import ServiceManagement
 enum Setting {
     static let interval = "interval", bits = "bits", publicIP = "publicIP", appearance = "appearance"
     static let barDownload = "barDownload", barUpload = "barUpload", barCPU = "barCPU", barMemory = "barMemory"
-    static let barGPU = "barGPU", barDisk = "barDisk", barCountry = "barCountry"
+    static let barGPU = "barGPU", barDisk = "barDisk", barCountry = "barCountry", autoUpdate = "autoUpdate"
     static let showNetwork = "showNetwork", showSpeedTest = "showSpeedTest", showMemory = "showMemory", showApps = "showApps"
     static let cleanerAge = "cleanerAge", screenTime = "screenTime"
 
     static func register() {
         UserDefaults.standard.register(defaults: [screenTime: true, interval: 3, bits: false, publicIP: true, appearance: 0, cleanerAge: 3,
                                                    barDownload: true, barUpload: true, barCPU: false, barMemory: false,
-                                                   barGPU: false, barDisk: false, barCountry: false,
+                                                   barGPU: false, barDisk: false, barCountry: false, autoUpdate: true,
                                                    showNetwork: true, showSpeedTest: true, showMemory: true, showApps: true])
     }
 }
