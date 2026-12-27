@@ -104,9 +104,19 @@ namespace NetSpeed
                 return;
             }
 
+            // Developer option used by the build's test: install an update from a local zip.
+            if (args.Length == 2 && args[0] == "--apply-update") { Updater.Apply(File.ReadAllBytes(args[1])); return; }
+
             using (var single = new Mutex(true, "NetSpeed.SingleInstance", out bool first))
             {
+                // Just after an update the previous copy may still be closing, so wait for it.
+                if (!first && args.Length == 1 && args[0] == "--updated")
+                {
+                    try { first = single.WaitOne(15000); }
+                    catch (AbandonedMutexException) { first = true; }
+                }
                 if (!first) return;
+                Updater.Tidy();
                 var window = new MainWindow();
                 void Open() { window.Show(); window.WindowState = WindowState.Normal; window.Activate(); }
                 window.OnWidgetOpen(Open);
@@ -116,7 +126,8 @@ namespace NetSpeed
                 var entries = new (string title, Action run)[]
                 {
                     ("Open NetSpeed", () => Page(0)), ("This PC", () => Page(1)), ("Screen time", () => Page(2)), ("GPU", () => Page(3)),
-                    ("Cleaner", () => Page(4)), ("Settings", () => Page(5)), ("Quit NetSpeed", Quit),
+                    ("Cleaner", () => Page(4)), ("Settings", () => Page(5)),
+                    ("Check for updates", async () => await window.CheckForUpdates(true)), ("Quit NetSpeed", Quit),
                 };
                 ContextMenu BuildMenu()
                 {
@@ -157,6 +168,16 @@ namespace NetSpeed
                     Settings.Set("trayHint", true);
                     tray.ShowBalloonTip(6000, "NetSpeed is still running", "Click its tray icon to open it again, or right-click to quit.", Forms.ToolTipIcon.Info);
                 };
+
+                window.RestartRequested += Quit;
+                // Look for a newer build shortly after starting, then a few times a day.
+                var updates = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+                updates.Tick += async (s, e) =>
+                {
+                    updates.Interval = TimeSpan.FromHours(6);
+                    if (Settings.Get("autoUpdate", true)) await window.CheckForUpdates(false);
+                };
+                updates.Start();
 
                 Open();
                 window.Start();

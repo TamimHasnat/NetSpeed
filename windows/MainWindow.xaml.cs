@@ -28,6 +28,9 @@ namespace NetSpeed
         public bool Quitting;
         public string Tooltip = "NetSpeed";
         public event Action HiddenToTray;
+        public event Action RestartRequested;
+        private bool updating;
+        private int declined;
         private Task gpuTask = Task.CompletedTask;
 
         public MainWindow()
@@ -338,6 +341,35 @@ namespace NetSpeed
             TrimNote.Text = "Trimmed " + count + " processes; " + Format.Gigabytes(Math.Max(0, before - readings.MemoryUsed)) + " freed. Nothing was closed.";
         }
 
+        // ---- Updates ----
+
+        /// <summary>"asked" means you chose to check, so "up to date" and problems are reported too.</summary>
+        internal async Task CheckForUpdates(bool asked)
+        {
+            if (updating) return;
+            updating = true;
+            bool agreed = false;
+            try
+            {
+                var latest = await Updater.Latest();
+                if (latest.build <= Updater.Build) { if (asked) Tell("NetSpeed is up to date. You have build " + Updater.Build + "."); return; }
+                if (!asked && latest.build == declined) return;
+                Show(); Activate();
+                agreed = Theme.Ask(this, "A new NetSpeed is available: build " + latest.build + ". NetSpeed will restart.", "Update");
+                if (!agreed) { declined = latest.build; return; }
+                await Updater.Install(latest.fingerprint);
+                RestartRequested?.Invoke();
+            }
+            catch (Exception error)
+            {
+                Log.Write(error);
+                if (asked || agreed) Tell("Couldn't update NetSpeed. Check your connection, or download it again from GitHub.");
+            }
+            finally { updating = false; }
+        }
+
+        private void Tell(string text) { Show(); Activate(); Theme.Ask(this, text, "OK", false); }
+
         // ---- Settings ----
 
         private void BuildSettings()
@@ -355,6 +387,12 @@ namespace NetSpeed
             Choice(privacy, "Only remove files older than", "cleanerAge", 3, new[] { 1, 3, 7, 30 }, v => v + " days", null);
             Option(privacy, "Count screen time (stays on this PC)", "screenTime", true);
             Option(privacy, "Show public IP and country (asks cloudflare.com)", "publicIp", true, () => lookedUp = DateTime.MinValue);
+
+            var updates = Section(SettingsLeft, "Updates");
+            Option(updates, "Check for updates automatically", "autoUpdate", true);
+            var check = new Button { Content = "Check now (build " + Updater.Build + ")", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
+            check.Click += async (s, e) => await CheckForUpdates(true);
+            updates.Children.Add(check);
 
             var bar = Section(SettingsRight, "Speed widget");
             Option(bar, "Show the floating speed widget", "widget", true, Restart);
