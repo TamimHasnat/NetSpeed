@@ -15,6 +15,8 @@ blocks it the first time: open it once, then go to System Settings, Privacy & Se
 **First launch on Windows.** Unzip anywhere and run `NetSpeed.exe`. The app isn't code signed, so SmartScreen may
 warn you: choose **More info**, then **Run anyway**.
 
+**Updates:** NetSpeed asks GitHub for a newer build shortly after it starts and every few hours, and asks you before installing it. You can turn that off in Settings, or check by hand from the right-click menu.
+
 If you'd rather not trust a download, build it yourself from this source.
 
 ## Screenshots
