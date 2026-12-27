@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: dotnet build windows/NetSpeed.csproj -c Release -o out
+        run: dotnet build windows/NetSpeed.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
       - name: Start the app and check that data appears
         shell: powershell
         run: ./windows/Tests/smoke.ps1
@@ -40,6 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x mac/Scripts/build.sh
           sh mac/Scripts/build.sh
@@ -64,6 +66,10 @@ jobs:
         run: |
           gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --title "NetSpeed 1.0.0" --notes "Internet speed, system monitor and safe cleaner for macOS and Windows."
           gh release upload v1.0.0 dist/* --clobber
+          # Last, so the app never hears of a build before its files are there.
+          printf 'build=%s\nmac=%s\nwindows=%s\n' "${{ github.run_number }}" \
+            "$(sha256sum dist/NetSpeed-macOS.zip | cut -d' ' -f1)" "$(sha256sum dist/NetSpeed-Windows.zip | cut -d' ' -f1)" > version.txt
+          gh release upload v1.0.0 version.txt --clobber
       - name: Keep the Windows screenshots in the repository
         run: |
           cp dist/windows-*.png docs/
